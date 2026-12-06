@@ -1799,12 +1799,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:^22.14.1, @types/node@npm:^22.15.5":
+"@types/node@npm:^22.14.1":
   version: 22.19.19
   resolution: "@types/node@npm:22.19.19"
   dependencies:
     undici-types: "npm:~6.21.0"
   checksum: 10c0/402e0f088c94cabda3cd721546bd8e4e75e098e0b342f6e03b90ca1e19c28986f9650112c64fcfd09fc8cebc0f8b20291a513153e90489331cf666e1e5503e16
+  languageName: node
+  linkType: hard
+
+"@types/node@npm:^24":
+  version: 24.19.4
+  resolution: "@types/node@npm:24.19.4"
+  dependencies:
+    undici-types: "npm:>=7.24.0 <7.24.7"
+  checksum: 10c0/3fce002ce5d6baa78be1b03f24ef676a12d14ef22a600ad07e78308d10ae62fb10d8ac18a67bcdcdd631a6f1de2129cb9e0c1d2badab85e36fc075d319191d99
   languageName: node
   linkType: hard
 
@@ -2160,7 +2169,7 @@ __metadata:
     "@stripe/react-stripe-js": "npm:^3.9.1"
     "@stripe/stripe-js": "npm:^7.8.0"
     "@types/file-saver": "npm:^2.0.7"
-    "@types/node": "npm:^22.15.5"
+    "@types/node": "npm:^24"
     "@types/papaparse": "npm:^5.3.16"
     "@types/react": "npm:^19.1.8"
     "@types/react-dom": "npm:^19.1.6"
