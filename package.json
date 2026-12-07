@@ -8,14 +8,9 @@
     "@churchapps/helpers": "^2.18.2",
     "@mui/icons-material": "^7.3.11",
     "@mui/material": "^7.3.11",
-    "@stripe/react-stripe-js": "^3.9.1",
-    "@stripe/stripe-js": "^7.8.0",
     "@types/papaparse": "^5.3.16",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
-    "buffer": "^6.0.3",
-    "cropperjs": "^1.5.13",
-    "file-saver": "^2.0.5",
     "jszip": "^3.10.1",
     "papaparse": "^5.5.3",
     "react": "^19.1.0",
@@ -43,12 +38,7 @@
     "exec-deploy-prod": "aws s3 sync build/ s3://chums-transfer",
     "postdeploy-prod": "aws cloudfront create-invalidation --distribution-id E29Q1TKCS5G75P --paths \"/*\"",
     "deploy-prod": "yarn predeploy-prod && yarn exec-deploy-prod && yarn postdeploy-prod",
-    "postinstall": "copyfiles -a -f \"node_modules/@churchapps/apphelper/dist/public/locales/**\" public/apphelper/locales && copyfiles -a -f \"node_modules/@churchapps/apphelper/dist/public/css/**\" public/apphelper/css"
-  },
-  "lint-staged": {
-    "src/**/*.{ts,tsx,js}": [
-      "eslint --fix"
-    ]
+    "postinstall": "node -e \"const fs=require('fs');for(const d of ['locales','css'])fs.cpSync('node_modules/@churchapps/apphelper/dist/public/'+d,'public/apphelper/'+d,{recursive:true})\""
   },
   "browserslist": [
     ">0.3%",
@@ -58,17 +48,14 @@
   ],
   "devDependencies": {
     "@playwright/test": "^1.59.1",
-    "@types/file-saver": "^2.0.7",
     "@types/node": "^24",
     "@typescript-eslint/eslint-plugin": "^8.55.0",
     "@typescript-eslint/parser": "^8.55.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "copyfiles": "^2.4.1",
     "eslint": "^9.39.2",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.0",
     "eslint-plugin-unused-imports": "^4.4.1",
-    "lint-staged": "^16.1.2",
     "typescript": "^5.7.3",
     "vite": "^6.0.11"
   },

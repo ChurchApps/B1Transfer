@@ -61,7 +61,7 @@ const findFund = (funds: ImportFundInterface[], id?: string) => {
 };
 
 export const buildB1ZipFiles = async (importData: ImportDataInterface, updateProgress: (name: string, status: string) => void) => {
-  const files: { name: string, contents: string | Buffer }[] = [];
+  const files: { name: string, contents: string | Uint8Array }[] = [];
   const runImport = (keyName: string, code: () => Promise<void>) => runStep(keyName, updateProgress, code);
 
   files.push({ name: "services.csv", contents: await exportCampuses(importData, runImport) });
@@ -497,7 +497,7 @@ const exportLists = async (importData: ImportDataInterface, runImport: (keyName:
   return Papa.unparse(data);
 };
 
-const exportPhotos = async (people: ImportPersonInterface[], files: { name: string, contents: string | Buffer }[], runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
+const exportPhotos = async (people: ImportPersonInterface[], files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
   await runImport("Photos", async () => {
     const result: Promise<void>[] = [];
     for (const p of people) {
