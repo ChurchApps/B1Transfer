@@ -12,7 +12,7 @@ const generateCCBZip = async (importData: ImportDataInterface, updateProgress: (
 
   const runImport = (keyName: string, code: () => void) => runStep(keyName, updateProgress, code);
 
-  const files: { name: string, contents: string | Buffer }[] = [];
+  const files: { name: string, contents: string | Uint8Array }[] = [];
 
   const peopleCsv = await exportPeople(importData, runImport);
   files.push({ name: "people.csv", contents: peopleCsv });

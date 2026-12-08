@@ -13,7 +13,7 @@ const generateBreezeZip = async (importData: ImportDataInterface, updateProgress
 
   const runImport = (keyName: string, code: () => void) => runStep(keyName, updateProgress, code);
 
-  const files: { name: string, contents: string | Buffer }[] = [];
+  const files: { name: string, contents: string | Uint8Array }[] = [];
 
   exportCampuses(importData, runImport);
 
@@ -169,7 +169,7 @@ const exportForms = async (_importData : ImportDataInterface, runImport: (keyNam
   });
 };
 
-const exportPhotos = async (people: PersonInterface[], files: { name: string, contents: string | Buffer }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
+const exportPhotos = async (people: PersonInterface[], files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
   await runImport("Photos", async () => {
     const result: Promise<void>[] = [];
     people.forEach(async (p) => {

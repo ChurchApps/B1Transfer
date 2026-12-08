@@ -1,6 +1,4 @@
 import Papa from "papaparse";
-import FileSaver from "file-saver";
-import { Buffer } from "buffer";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 
@@ -11,18 +9,31 @@ export type SheetRow = Record<string, string | number | boolean>;
 
 export class UploadHelper {
 
-  static zipFiles(files: { name: string, contents: string | Buffer }[], zipFileName: string) {
+  static zipFiles(files: { name: string, contents: string | Uint8Array }[], zipFileName: string) {
     const zip = new JSZip();
     files.forEach((f) => {
-      if (typeof f.contents === "string") zip.file(f.name, Buffer.alloc(f.contents.length, f.contents));
-      else zip.file(f.name, f.contents as Buffer);
+      // JSZip writes strings as UTF-8.
+      zip.file(f.name, f.contents);
     });
     zip.generateAsync({ type: "blob" }).then(content => {
-      FileSaver.saveAs(content, zipFileName);
+      UploadHelper.saveBlob(content, zipFileName);
     });
   }
 
-  static downloadImageBytes(files: { name: string, contents: string | Buffer }[], name: string, url: string) {
+  // Trigger a browser download of a blob.
+  static saveBlob(blob: Blob, fileName: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 40000);
+  }
+
+  static downloadImageBytes(files: { name: string, contents: string | Uint8Array }[], name: string, url: string) {
     return new Promise<void>((resolve, reject) => {
       try {
         const oReq = new XMLHttpRequest();
@@ -54,10 +65,7 @@ export class UploadHelper {
   }
 
   static toBuffer(ab: ArrayBuffer) {
-    const buffer = Buffer.alloc(ab.byteLength);
-    const view = new Uint8Array(ab);
-    for (let i = 0; i < buffer.length; ++i) buffer[i] = view[i];
-    return buffer;
+    return new Uint8Array(ab);
   }
 
   static async getCsv(files: FileList, fileName: string) {

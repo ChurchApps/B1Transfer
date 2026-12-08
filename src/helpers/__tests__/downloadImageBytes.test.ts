@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UploadHelper } from "../UploadHelper";
 
-type ZipFile = { name: string, contents: string | Buffer };
+type ZipFile = { name: string, contents: string | Uint8Array };
 
 // Issue #1261: a photo download that fails at the network level never settled,
 // so the export hung on the Photos step forever.

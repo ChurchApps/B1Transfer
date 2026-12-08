@@ -3,7 +3,7 @@ import Papa from "papaparse";
 import { runStep, compressZip } from "./RunStep";
 
 const generatePlanningCenterZip = async (importData: ImportDataInterface, updateProgress: (name: string, status: string) => void) => {
-  const files: { name: string, contents: string | Buffer }[] = [];
+  const files: { name: string, contents: string | Uint8Array }[] = [];
 
   const runImport = (keyName: string, code: () => void) => runStep(keyName, updateProgress, code);
 
@@ -163,7 +163,7 @@ const exportFormSubmissions = async (_importData : ImportDataInterface, runImpor
   });
 };
 
-const exportPhotos = async (_files: { name: string, contents: string | Buffer }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
+const exportPhotos = async (_files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
   await runImport("Photos", async () => {
   });
 };
