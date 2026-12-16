@@ -4,10 +4,10 @@ import {
   , ImportCampusInterface, ImportServiceInterface
   , ImportGroupServiceTimeInterface
   , ImportVisitInterface, ImportSessionInterface
-  , ImportDonationBatchInterface, ImportFundInterface, ImportFundDonationInterface
   , ImportDataInterface
-  , ImportHouseholdInterface, ImportPersonInterface
+  , ImportPersonInterface
 } from "../ImportHelper";
+import { donationRows, makeLookup } from "./DonationRows";
 import Papa from "papaparse";
 import { runStep, compressZip } from "./RunStep";
 
@@ -55,18 +55,13 @@ const findCampus = (importData: ImportDataInterface, id?: string, key?: string) 
   return undefined;
 };
 
-const findFund = (funds: ImportFundInterface[], id?: string) => {
-  if (!id) return undefined;
-  return byIdOrKey(funds, id, id) as ImportFundInterface;
-};
-
 export const buildB1ZipFiles = async (importData: ImportDataInterface, updateProgress: (name: string, status: string) => void) => {
   const files: { name: string, contents: string | Uint8Array }[] = [];
   const runImport = (keyName: string, code: () => Promise<void>) => runStep(keyName, updateProgress, code);
 
   files.push({ name: "services.csv", contents: await exportCampuses(importData, runImport) });
-  files.push({ name: "people.csv", contents: await exportPeople(importData, runImport) });
-  await exportPhotos(importData.people, files, runImport);
+  const photos = await exportPhotos(importData.people, files, runImport);
+  files.push({ name: "people.csv", contents: await exportPeople(importData, photos, runImport) });
   files.push({ name: "groups.csv", contents: await exportGroups(importData, runImport) });
   files.push({ name: "groupmembers.csv", contents: await exportGroupMembers(importData, runImport) });
   files.push({ name: "donations.csv", contents: await exportDonations(importData, runImport) });
@@ -167,20 +162,20 @@ const exportGroupMembers = async (importData: ImportDataInterface, runImport: (k
   return Papa.unparse(data);
 };
 
-const exportPeople = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
-  const tmpHouseholds: ImportHouseholdInterface[] = [...importData.households];
+const exportPeople = async (importData: ImportDataInterface, photos: Map<ImportPersonInterface, string>, runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
+  const householdFor = makeLookup(importData.households);
   const data: Record<string, unknown>[] = [];
   const { people } = importData;
   await runImport("People", async () => {
     people.forEach((p) => {
-      const household = tmpHouseholds.find(h => p.householdKey === h.importKey || p.householdId === h.importKey);
+      const household = householdFor(p.householdId, p.householdKey || p.householdId);
       const campus = findCampus(importData, p.campusId, p.campusKey);
       const name = p.name || {} as PersonInterface["name"];
       data.push({
         importKey: p.importKey,
         // Two households can share a name, so the key keeps them apart on restore.
         householdKey: p.householdKey || p.householdId || "",
-        householdName: household?.name ?? name.last,
+        householdName: household?.name ?? (p.householdKey || p.householdId ? name.last : ""),
         householdRole: p.householdRole ?? "",
         displayName: name.display ?? "",
         lastName: name.last,
@@ -209,7 +204,7 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         city: p.contactInfo?.city,
         state: p.contactInfo?.state,
         zip: p.contactInfo?.zip,
-        photo: (p.photoUpdated === undefined) ? "" : (p.id || p.importKey) + ".png"
+        photo: photos.get(p) || ""
       });
     });
   });
@@ -270,7 +265,6 @@ const exportGroups = async (importData: ImportDataInterface, runImport: (keyName
 };
 
 const exportDonations = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
-  const { funds, batches, donations, fundDonations } = importData;
   const data: Record<string, unknown>[] = [];
 
   await runImport("Funds", async () => {
@@ -280,35 +274,27 @@ const exportDonations = async (importData: ImportDataInterface, runImport: (keyN
   });
 
   await runImport("Donations", async () => {
-    donations.forEach((donation) => {
-      const batch: ImportDonationBatchInterface = byIdOrKey(batches, donation.batchId, donation.batchKey);
-      const splits = donation.id
-        ? fundDonations.filter(fd => fd.donationId === donation.id)
-        : fundDonations.filter(fd => fd.donationKey === donation.importKey);
-      const writeRow = (fund: ImportFundInterface | undefined, fundAmount: unknown) => {
-        data.push({
-          donationKey: donation.id || donation.importKey || "",
-          batch: batch?.id || batch?.importKey || "",
-          batchName: batch?.name || "",
-          batchDate: dateOnly(batch?.batchDate),
-          date: dateOnly(donation.donationDate),
-          personKey: donation.person?.id || donation.personKey || donation.personId || "",
-          method: donation.method || "",
-          methodDetails: donation.methodDetails || "",
-          amount: donation.amount ?? "",
-          currency: donation.currency || "",
-          status: donation.status || "",
-          fund: fund?.name || "",
-          fundAmount: fundAmount ?? "",
-          taxDeductible: yn(fund?.taxDeductible),
-          visible: fund ? yn(fund.visible) : "",
-          notes: donation.notes || "",
-          transactionId: donation.transactionId || ""
-        });
-      };
-      if (splits.length === 0) writeRow(donation.fund as ImportFundInterface, "");
-      else splits.forEach((fd: ImportFundDonationInterface) => writeRow(findFund(funds, fd.fundId || fd.fundKey), fd.amount ?? ""));
-    });
+    for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
+      data.push({
+        donationKey: donation.id || donation.importKey || "",
+        batch: batch?.id || batch?.importKey || "",
+        batchName: batch?.name || "",
+        batchDate: dateOnly(batch?.batchDate),
+        date: dateOnly(donation.donationDate),
+        personKey: donation.person?.id || donation.personKey || donation.personId || "",
+        method: donation.method || "",
+        methodDetails: donation.methodDetails || "",
+        amount: donation.amount ?? "",
+        currency: donation.currency || "",
+        status: donation.status || "",
+        fund: fund?.name || "",
+        fundAmount: fundAmount ?? "",
+        taxDeductible: yn(fund?.taxDeductible),
+        visible: fund ? yn(fund.visible) : "",
+        notes: donation.notes || "",
+        transactionId: donation.transactionId || ""
+      });
+    }
   });
 
   await runImport("Donation Funds", async () => {
@@ -320,9 +306,11 @@ const exportAttendance = async (importData: ImportDataInterface, runImport: (key
   const { sessions, visits, visitSessions } = importData;
   const data: Record<string, unknown>[] = [];
   await runImport("Attendance", async () => {
+    const visitFor = makeLookup(visits);
+    const sessionFor = makeLookup(sessions);
     visitSessions.forEach((vs) => {
-      const visit: ImportVisitInterface = byIdOrKey(visits, vs.visitId, vs.visitKey);
-      const session: ImportSessionInterface = byIdOrKey(sessions, vs.sessionId, vs.sessionKey);
+      const visit: ImportVisitInterface = visitFor(vs.visitId, vs.visitKey);
+      const session: ImportSessionInterface = sessionFor(vs.sessionId, vs.sessionKey);
       if (visit && session) {
         data.push({
           date: dateOnly(visit.visitDate) || visit.visitDate,
@@ -498,13 +486,30 @@ const exportLists = async (importData: ImportDataInterface, runImport: (keyName:
 };
 
 const exportPhotos = async (people: ImportPersonInterface[], files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
+  const photos = new Map<ImportPersonInterface, string>();
   await runImport("Photos", async () => {
-    const result: Promise<void>[] = [];
-    for (const p of people) {
-      if (p.photoUpdated !== undefined && p.photo) result.push(UploadHelper.downloadImageBytes(files, (p.id || p.importKey) + ".png", p.photo));
-    }
-    await Promise.all(result);
+    const queue = people.entries();
+    const worker = async () => {
+      for (const [i, person] of queue) {
+        if (!person.photo) continue;
+        // Use generated filenames for spreadsheet and ZIP rows. Keys need not be valid filenames.
+        const name = `photo-${i + 1}.png`;
+        const prefix = "data:image/png;base64,";
+        if (person.photo.startsWith(prefix)) {
+          const bytes = atob(person.photo.slice(prefix.length));
+          files.push({ name, contents: Uint8Array.from(bytes, c => c.charCodeAt(0)) });
+        } else if (person.photoUpdated !== undefined) {
+          const downloaded: typeof files = [];
+          await UploadHelper.downloadImageBytes(downloaded, name, person.photo);
+          if (!downloaded.length) continue;
+          files.push(...downloaded);
+        } else continue;
+        photos.set(person, name);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, people.length) }, worker));
   });
+  return photos;
 };
 
 export default generateB1Zip;

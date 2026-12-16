@@ -87,14 +87,15 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
       person.name.display = `${person.name.first} ${person.name.last}`.trim();
     }
 
-    // Household assignment
-    if (!householdName) householdName = person.name.last || "Unknown";
-    if (!householdMap.has(householdName)) {
-      const hKey = (households.length + 1).toString();
-      householdMap.set(householdName, hKey);
-      households.push({ name: householdName, importKey: hKey } as ImportHouseholdInterface);
+    // A shared surname is not enough to identify a household.
+    const family = householdName.trim();
+    let householdKey = householdMap.get(family);
+    if (!householdKey) {
+      householdKey = (households.length + 1).toString();
+      households.push({ name: family || person.name.last || "Unknown", importKey: householdKey } as ImportHouseholdInterface);
+      if (family) householdMap.set(family, householdKey);
     }
-    person.householdKey = householdMap.get(householdName);
+    person.householdKey = householdKey;
 
     people.push(person as ImportPersonInterface);
 

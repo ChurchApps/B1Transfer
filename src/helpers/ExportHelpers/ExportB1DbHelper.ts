@@ -9,14 +9,13 @@ import {
   , ImportHouseholdPickupInterface, ImportListInterface
 } from "../ImportHelper";
 import { ApiHelper } from "..";
-import type { AnswerInterface, ApiListType, QuestionInterface } from "@churchapps/helpers";
+import type { AnswerInterface, ApiListType } from "@churchapps/helpers";
 import type { ListRuleGroupInterface, ListConditionInterface, ListActionInterface } from "../ImportHelper";
 import { runStep } from "./RunStep";
 
 const BATCH_SIZE = 1000;
 // The Api upserts custom field values one row at a time, so keep these requests smaller.
 const PERSON_FIELD_BATCH_SIZE = 200;
-const MAX_RETRIES = 3;
 
 export interface UndoEntry { endpoint: string; apiName: ApiListType; id: string }
 
@@ -39,7 +38,8 @@ const BATCH_CAPABLE = [
   "/funddonations"
 ];
 
-// ponytail: module-level log of every row this run inserted; reversed = FK-safe delete order
+// Only one import may own the shared request hook and undo log at a time.
+let importInProgress = false;
 let undoLog: UndoEntry[] = [];
 
 // Set only while an import is running; the request hook stamps the header on batch-capable calls.
@@ -58,33 +58,30 @@ const postInBatches = async <T extends { id?: string }>(
 ): Promise<T[]> => {
   const results: T[] = [];
   const totalBatches = Math.ceil(data.length / BATCH_SIZE);
+  const distinctIds = endpoint === "/people" || endpoint === "/households" ? new Set<string>() : undefined;
 
   for (let i = 0; i < data.length; i += BATCH_SIZE) {
     const currentBatch = Math.floor(i / BATCH_SIZE) + 1;
     const batch = data.slice(i, i + BATCH_SIZE);
     const isLastBatch = currentBatch === totalBatches;
 
-    if (progressCallback) {
-      progressCallback(currentBatch, totalBatches, isLastBatch);
+    progressCallback?.(currentBatch, totalBatches, false);
+    // These creates are not idempotent. A lost response may follow a successful
+    // commit, so replaying the POST can duplicate a family or a donation.
+    const batchResults: T[] = await ApiHelper.post(endpoint, batch, apiName);
+    if (!Array.isArray(batchResults) || batchResults.length !== batch.length || batchResults.some(row => {
+      if (typeof row?.id !== "string" || !row.id.trim() || distinctIds?.has(row.id)) return true;
+      distinctIds?.add(row.id);
+      return false;
+    })) {
+      throw new Error(`B1 did not confirm all records for ${endpoint} (batch ${currentBatch} of ${totalBatches}).`);
     }
-
-    let batchResults: T[] = [];
-    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        batchResults = (await ApiHelper.post(endpoint, batch, apiName)) || [];
-        break;
-      } catch (e) {
-        if (attempt === MAX_RETRIES) throw e;
-        await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-      }
-    }
-
-    const mapped = Math.min(batch.length, batchResults.length);
-    for (let j = 0; j < mapped; j++) {
+    for (let j = 0; j < batch.length; j++) {
       batch[j].id = batchResults[j].id;
       if (batch[j].id) undoLog.push({ endpoint, apiName, id: batch[j].id as string });
       results.push(batch[j]);
     }
+    if (isLastBatch) progressCallback?.(currentBatch, totalBatches, true);
   }
 
   return results;
@@ -92,7 +89,7 @@ const postInBatches = async <T extends { id?: string }>(
 
 interface ImportResult { undoLog: UndoEntry[]; batchId?: string }
 
-const exportToB1Db = async (exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string): Promise<ImportResult> => {
+const runDatabaseImport = async (exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string): Promise<ImportResult> => {
 
   undoLog = [];
 
@@ -133,6 +130,10 @@ const exportToB1Db = async (exportData: ImportDataInterface, updateProgress: (na
       serviceTime: idMap(campusResult.serviceTimes),
       list: new Map()
     }, runImport);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Import interrupted.";
+    const batchInfo = batchId ? ` Check batch ${batchId} in B1Admin Settings before retrying.` : " Check the imported records before retrying.";
+    throw new Error(message + " Some records may have been saved." + batchInfo);
   } finally {
     activeBatchId = undefined;
     ApiHelper.onRequest = prevOnRequest;
@@ -149,18 +150,30 @@ const exportToB1Db = async (exportData: ImportDataInterface, updateProgress: (na
   return { undoLog, batchId };
 };
 
+const exportToB1Db = async (...args: Parameters<typeof runDatabaseImport>) => {
+  if (importInProgress) throw new Error("An import is already running.");
+  importInProgress = true;
+  try {
+    return await runDatabaseImport(...args);
+  } finally {
+    importInProgress = false;
+  }
+};
+
 export const undoB1DbImport = async (log: UndoEntry[], onProgress?: (done: number, total: number) => void) => {
+  const failed: UndoEntry[] = [];
   // Delete in reverse insertion order so children (e.g. funddonations) go before parents (donations/funds).
   for (let i = log.length - 1; i >= 0; i--) {
     const { endpoint, apiName, id } = log[i];
     try {
       await ApiHelper.delete(`${endpoint}/${id}`, apiName);
     } catch (e) {
-      // ponytail: tolerate already-gone rows; keep deleting the rest
+      failed.push(log[i]);
       console.error("Undo delete failed", endpoint, id, e);
     }
     if (onProgress) onProgress(log.length - i, log.length);
   }
+  return failed.reverse();
 };
 
 const exportCampuses = async (exportData: ImportDataInterface, runImport: (keyName: string, code: () => void, skipComplete?: boolean) => Promise<void>) => {
@@ -218,8 +231,9 @@ const exportPeople = async (exportData: ImportDataInterface, tmpCampuses: Import
 
   await runImport("People", async () => {
     if (tmpPeople.length > 0) {
+      const households = indexByImportKey(tmpHouseholds);
       tmpPeople.forEach((p) => {
-        p.householdId = ImportHelper.householdIdFor(tmpHouseholds, p.householdKey);
+        p.householdId = p.householdKey ? households.get(p.householdKey)?.id : undefined;
         p.householdRole = ImportHelper.toHouseholdRole(p.householdRole);
       });
       await postInBatches("/people", tmpPeople, "MembershipApi", (current, total, isComplete) => {
@@ -310,11 +324,13 @@ const idMap = (items: { importKey?: string, id?: string }[]) => {
 const exportHouseholdPickups = async (exportData: ImportDataInterface, tmpPeople: ImportPersonInterface[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
   const tmpPickups: ImportHouseholdPickupInterface[] = [...(exportData.householdPickupPeople || [])];
   await runImport("Household Pickup Contacts", async () => {
+    if (!tmpPickups.length) return;
+    const people = indexByImportKey(tmpPeople);
     const householdIds = new Map<string, string>();
     tmpPeople.forEach(p => { if (p.householdKey && p.householdId && !householdIds.has(p.householdKey)) householdIds.set(p.householdKey, p.householdId); });
     const rows = tmpPickups.filter(p => {
       p.householdId = householdIds.get(p.householdKey);
-      p.personId = p.personKey ? ImportHelper.getByImportKey(tmpPeople, p.personKey)?.id : undefined;
+      p.personId = p.personKey ? people.get(p.personKey)?.id : undefined;
       return !!p.householdId;
     }).map(p => ({
       id: undefined as string | undefined,
@@ -417,9 +433,11 @@ const exportGroups = async (
 
   await runImport("Group Members", async () => {
     if (tmpMembers.length > 0) {
+      const groups = indexByImportKey(tmpGroups);
+      const people = indexByImportKey(tmpPeople);
       tmpMembers.forEach((gm) => {
-        gm.groupId = ImportHelper.getByImportKey(tmpGroups, gm.groupKey)?.id;
-        gm.personId = ImportHelper.getByImportKey(tmpPeople, gm.personKey)?.id;
+        gm.groupId = groups.get(gm.groupKey)?.id;
+        gm.personId = people.get(gm.personKey)?.id;
       });
       await postInBatches("/groupmembers", tmpMembers, "MembershipApi", (current, total, isComplete) => {
         if (isComplete) {
@@ -440,7 +458,7 @@ const exportForms = async (exportData: ImportDataInterface, tmpPeople: ImportPer
   const tmpForms: ImportFormsInterface[] = [...exportData.forms];
   const tmpQuestions: ImportQuestionsInterface[] = [...exportData.questions];
   const tmpFormSubmissions: ImportFormSubmissions[] = [...exportData.formSubmissions];
-  const tmpAnswers: ImportAnswerInterface[] = [...exportData.answers];
+  const forms = indexByImportKey(tmpForms);
 
   await runImport("Forms", async () => {
     if (tmpForms.length > 0) {
@@ -460,7 +478,7 @@ const exportForms = async (exportData: ImportDataInterface, tmpPeople: ImportPer
         let ready = pending.filter(q => !q.parentKey || posted.some(p => p.questionKey === q.parentKey));
         if (ready.length === 0) ready = pending.splice(0, pending.length);
         ready.forEach(q => {
-          q.formId = ImportHelper.getByImportKey(tmpForms, q.formKey)?.id;
+          q.formId = forms.get(q.formKey)?.id;
           if (q.parentKey) q.parentId = posted.find(p => p.questionKey === q.parentKey)?.id;
           const idx = pending.indexOf(q);
           if (idx >= 0) pending.splice(idx, 1);
@@ -474,32 +492,39 @@ const exportForms = async (exportData: ImportDataInterface, tmpPeople: ImportPer
 
   await runImport("Answers", async () => {
     if (tmpFormSubmissions.length > 0) {
+      const people = indexByImportKey(tmpPeople);
+      const groups = indexByImportKey(tmpGroups);
+      const questionsByForm = new Map<string, ImportQuestionsInterface[]>();
+      for (const question of tmpQuestions) {
+        if (!questionsByForm.has(question.formId)) questionsByForm.set(question.formId, []);
+        questionsByForm.get(question.formId).push(question);
+      }
+      const answersBySubmission = new Map<string, Map<string, ImportAnswerInterface[]>>();
+      for (const answer of exportData.answers) {
+        const key = answer.formSubmissionKey || answer.formSubmissionId;
+        const question = answer.questionKey || answer.questionId;
+        if (!key || !question) continue;
+        if (!answersBySubmission.has(key)) answersBySubmission.set(key, new Map());
+        const byQuestion = answersBySubmission.get(key);
+        if (!byQuestion.has(question)) byQuestion.set(question, []);
+        byQuestion.get(question).push(answer);
+      }
       const resolved: ImportFormSubmissions[] = [];
       tmpFormSubmissions.forEach(fs => {
-        const form = ImportHelper.getByImportKey(tmpForms, fs.formKey);
-        const content = (fs.contentType === "group")
-          ? ImportHelper.getByImportKey(tmpGroups, fs.personKey)
-          : ImportHelper.getByImportKey(tmpPeople, fs.personKey);
+        const form = forms.get(fs.formKey);
+        const content = (fs.contentType === "group" ? groups : people).get(fs.personKey);
         if (!form || !content) return; // skip orphan submission instead of aborting the whole transfer
         fs.formId = form.id;
         fs.contentId = content.id;
-
-        const fsKey = fs.importKey;
-        const questions: QuestionInterface[] = [];
-        const answers: AnswerInterface[] = [];
-        tmpQuestions.forEach(q => {
-          if (q.formId === form.id) {
-            questions.push(q);
-
-            tmpAnswers.forEach(a => {
-              if (a.questionKey !== q.questionKey) return;
-              if (fsKey && a.formSubmissionKey && a.formSubmissionKey !== fsKey) return;
-              answers.push({ questionId: q.id, value: a.value });
-            });
-
-          }
-        });
+        const questions = questionsByForm.get(form.id) || [];
         fs.questions = questions;
+        const byQuestion = answersBySubmission.get(fs.importKey);
+        const answers: AnswerInterface[] = [];
+        for (const q of questions) {
+          for (const a of byQuestion?.get(q.questionKey) || []) {
+            answers.push({ questionId: q.id, value: a.value });
+          }
+        }
         fs.answers = answers;
         resolved.push(fs);
       });
@@ -513,6 +538,16 @@ const exportForms = async (exportData: ImportDataInterface, tmpPeople: ImportPer
     }
   });
   return tmpQuestions;
+};
+
+// Preserve getByImportKey's first-match behavior. Keep references because
+// postInBatches fills in database IDs after the index is built.
+const indexByImportKey = <T extends { importKey?: string }>(rows: T[]) => {
+  const index = new Map<string, T>();
+  for (const row of rows) {
+    if (!index.has(row.importKey)) index.set(row.importKey, row);
+  }
+  return index;
 };
 
 const exportDonations = async (exportData: ImportDataInterface, tmpPeople: ImportPersonInterface[], runImport: (keyName: string, code: () => void, skipComplete?: boolean) => Promise<void>, updateProgress: (name: string, status: string) => void) => {
@@ -532,9 +567,11 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
 
   await runImport("Donations", async () => {
     if (tmpDonations.length > 0) {
+      const batches = indexByImportKey(tmpBatches);
+      const people = indexByImportKey(tmpPeople);
       tmpDonations.forEach((d) => {
-        d.batchId = ImportHelper.getByImportKey(tmpBatches, d.batchKey).id;
-        d.personId = ImportHelper.getByImportKey(tmpPeople, d.personKey)?.id;
+        d.batchId = batches.get(d.batchKey).id;
+        d.personId = people.get(d.personKey)?.id;
       });
 
       await postInBatches("/donations", tmpDonations, "GivingApi", (current, total) => {
@@ -548,9 +585,11 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
   await runImport("Donation Funds", async () => {
     const tmpFundDonations: ImportFundDonationInterface[] = [...exportData.fundDonations];
     if (tmpFundDonations.length > 0) {
+      const donations = indexByImportKey(tmpDonations);
+      const funds = indexByImportKey(tmpFunds);
       tmpFundDonations.forEach((fd) => {
-        fd.donationId = ImportHelper.getByImportKey(tmpDonations, fd.donationKey).id;
-        fd.fundId = ImportHelper.getByImportKey(tmpFunds, fd.fundKey).id;
+        fd.donationId = donations.get(fd.donationKey).id;
+        fd.fundId = funds.get(fd.fundKey).id;
       });
       await postInBatches("/funddonations", tmpFundDonations, "GivingApi", (current, total, isComplete) => {
         if (isComplete) {
@@ -576,28 +615,32 @@ const exportAttendance = async (
   updateProgress: (name: string, status: string) => void
 ) => {
   const tmpSessions: ImportSessionInterface[] = [...exportData.sessions];
+  const people = indexByImportKey(tmpPeople);
+  const groups = indexByImportKey(tmpGroups);
+  const services = indexByImportKey(tmpServices);
+  const serviceTimes = indexByImportKey(tmpServiceTimes);
   // Attendance by people who were deleted before the export has no one to attach to; skip it.
-  const tmpVisits: ImportVisitInterface[] = exportData.visits.filter(v => ImportHelper.getByImportKey(tmpPeople, v.personKey));
+  const tmpVisits: ImportVisitInterface[] = exportData.visits.filter(v => people.get(v.personKey));
   await runImport("Attendance", async () => {
     if (tmpSessions.length > 0) {
       tmpSessions.forEach((s) => {
-        s.groupId = ImportHelper.getByImportKey(tmpGroups, s.groupKey)?.id;
+        s.groupId = groups.get(s.groupKey)?.id;
         // B1 sessions may have no service time, and a deleted service time isn't in the zip.
-        s.serviceTimeId = ImportHelper.getByImportKey(tmpServiceTimes, s.serviceTimeKey)?.id;
+        s.serviceTimeId = serviceTimes.get(s.serviceTimeKey)?.id;
       });
       await postInBatches("/sessions", tmpSessions, "AttendanceApi");
     }
 
-    const tmpVisitSessions: ImportVisitSessionInterface[] = exportData.visitSessions.filter(vs => ImportHelper.getByImportKey(tmpVisits, vs.visitKey));
+    const visits = indexByImportKey(tmpVisits);
+    const sessions = indexByImportKey(tmpSessions);
+    const tmpVisitSessions: ImportVisitSessionInterface[] = exportData.visitSessions.filter(vs => visits.get(vs.visitKey));
 
     if (tmpVisits.length > 0) {
       tmpVisits.forEach((v) => {
-        v.personId = ImportHelper.getByImportKey(tmpPeople, v.personKey).id;
-        try {
-          v.serviceId = ImportHelper.getByImportKey(tmpServices, v.serviceKey).id;
-        } catch {
-          v.groupId = ImportHelper.getByImportKey(tmpGroups, v.groupKey).id;
-        }
+        v.personId = people.get(v.personKey).id;
+        const service = services.get(v.serviceKey);
+        if (service) v.serviceId = service.id;
+        else v.groupId = groups.get(v.groupKey).id;
       });
       await postInBatches("/visits", tmpVisits, "AttendanceApi", (current, total, isComplete) => {
         if (isComplete) {
@@ -614,8 +657,8 @@ const exportAttendance = async (
 
     if (tmpVisitSessions.length > 0 && tmpVisits.length > 0) {
       tmpVisitSessions.forEach((vs) => {
-        vs.visitId = ImportHelper.getByImportKey(tmpVisits, vs.visitKey).id;
-        vs.sessionId = ImportHelper.getByImportKey(tmpSessions, vs.sessionKey).id;
+        vs.visitId = visits.get(vs.visitKey).id;
+        vs.sessionId = sessions.get(vs.sessionKey).id;
       });
       await postInBatches("/visitsessions", tmpVisitSessions, "AttendanceApi", (current, total, isComplete) => {
         if (isComplete) {

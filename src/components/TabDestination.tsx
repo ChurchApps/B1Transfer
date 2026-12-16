@@ -52,9 +52,16 @@ export const TabDestination = (props: Props) => {
     props.setStatus({ ...progress });
   };
 
-  const getB1DBData = async () => {
-    const data = await getB1Data();
-    setB1Data(data);
+  const previewRequest = React.useRef(0);
+
+  const getB1DBData = async (request: number) => {
+    setB1Data(undefined);
+    try {
+      const data = await getB1Data();
+      if (request === previewRequest.current) setB1Data(data);
+    } catch {
+      if (request === previewRequest.current) props.setExportError("Unable to load current B1 counts. Select B1 Database again to retry.");
+    }
   };
 
   const handleSelect = (e: string) => {
@@ -64,9 +71,10 @@ export const TabDestination = (props: Props) => {
       setLoginError(true);
       return;
     }
+    previewRequest.current++;
     props.setDataExportSource(e);
     if (e === DataSourceType.B1_DB) {
-      getB1DBData();
+      getB1DBData(previewRequest.current);
       props.setShowFinalCount(true);
     } else {
       props.setShowFinalCount(false);
@@ -127,19 +135,19 @@ export const TabDestination = (props: Props) => {
             break;
           }
           case DataSourceType.BREEZE_ZIP: {
-            generateBreezeZip(exportData, setProgress);
+            await generateBreezeZip(exportData, setProgress);
             break;
           }
           case DataSourceType.PLANNING_CENTER_ZIP: {
-            generatePlanningCenterZip(exportData, setProgress);
+            await generatePlanningCenterZip(exportData, setProgress);
             break;
           }
           case DataSourceType.TITHELY_CSV: {
-            generateTithelyZip(exportData, setProgress);
+            await generateTithelyZip(exportData, setProgress);
             break;
           }
           case DataSourceType.CCB_CSV: {
-            generateCCBZip(exportData, setProgress);
+            await generateCCBZip(exportData, setProgress);
             break;
           }
           default: {
@@ -148,7 +156,10 @@ export const TabDestination = (props: Props) => {
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : "Unknown error";
-        props.setExportError(`Export failed: ${message}`);
+        const action = e === DataSourceType.B1_DB ? "Import" : "Export";
+        props.setExportError(`${action} failed: ${message}`);
+      } finally {
+        props.setIsExporting(false);
       }
     }
   };

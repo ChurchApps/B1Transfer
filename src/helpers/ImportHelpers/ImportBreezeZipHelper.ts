@@ -8,7 +8,6 @@ import {
   , ImportFundDonationInterface, ImportDataInterface, ImportFormsInterface
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
 } from "../ImportHelper";
-import JSZip from "jszip";
 import { ContactInfoInterface, NameInterface } from "..";
 
 const readBreezeZip = async (file: File): Promise<ImportDataInterface> => {
@@ -32,15 +31,23 @@ const readBreezeZip = async (file: File): Promise<ImportDataInterface> => {
   const formSubmissions: ImportFormSubmissions[] = [];
   const answers: ImportAnswerInterface[] = [];
 
-  const zip = await JSZip.loadAsync(file);
-  const fileNames = Object.keys(zip.files);
-  const peopleFile = fileNames.find(name => name.match("people"));
-  const tagsFile = fileNames.find(name => name.match("tags"));
-  const givingFile = fileNames.find(name => name.match("giving"));
-
-  loadPeople(UploadHelper.readXlsx(await zip.file(peopleFile).async("arraybuffer")), people, households);
-  loadGroups(UploadHelper.readXlsx(await zip.file(tagsFile).async("arraybuffer")), groups, groupMembers);
-  loadDonations(UploadHelper.readXlsx(await zip.file(givingFile).async("arraybuffer")), people, batches, funds, donations, fundDonations);
+  const zip = await UploadHelper.readZip(file);
+  const workbook = (kind: string) => Object.values(zip.files).find(entry => {
+    const name = entry.name.split("/").pop().toLowerCase();
+    return !entry.dir && !name.startsWith(".") && name.includes(kind) && /\.xlsx?$/.test(name);
+  });
+  const peopleFile = workbook("people");
+  const tagsFile = workbook("tags");
+  const givingFile = workbook("giving");
+  if (!peopleFile) throw new Error("The Breeze ZIP is missing its people spreadsheet.");
+  loadPeople(await UploadHelper.readXlsx(await peopleFile.async("arraybuffer")), people, households);
+  if (tagsFile) loadGroups(await UploadHelper.readXlsx(await tagsFile.async("arraybuffer")), groups, groupMembers);
+  if (givingFile) {
+    const sheets = await UploadHelper.readXlsx(await givingFile.async("arraybuffer"));
+    if (!sheets["Total Contributions"] && sheets["Sheet One"]) sheets["Total Contributions"] = sheets["Sheet One"];
+    if (!sheets["Total Contributions"]) throw new Error("The Breeze giving spreadsheet is missing Total Contributions.");
+    loadDonations(sheets, people, batches, funds, donations, fundDonations);
+  }
 
   return {
     people,

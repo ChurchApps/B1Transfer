@@ -1,8 +1,7 @@
+import { donationRows } from "./DonationRows";
 import { UploadHelper } from "..";
 import {
-  ImportHelper
-  , ImportDonationBatchInterface
-  , ImportDataInterface
+  ImportDataInterface
   , ImportHouseholdInterface
 } from "../ImportHelper";
 import Papa from "papaparse";
@@ -23,7 +22,7 @@ const generateCCBZip = async (importData: ImportDataInterface, updateProgress: (
   }
 
   await runImport("Compressing", async () => {
-    UploadHelper.zipFiles(files, "CCBExport.zip");
+    await UploadHelper.zipFiles(files, "CCBExport.zip");
   });
 };
 
@@ -64,23 +63,21 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
 };
 
 const exportDonations = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  const { batches, donations } = importData;
   const data: Record<string, unknown>[] = [];
 
   await runImport("Donations", async () => {
-    donations.forEach((donation) => {
-      const batch: ImportDonationBatchInterface = ImportHelper.getByImportKey(batches, donation.batchKey);
+    for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
       const row: Record<string, string> = {
         "Individual ID": donation.personKey ?? donation.person?.id ?? "",
         "Transaction Date": batch?.batchDate ? batch.batchDate.toString() : (donation.donationDate ? donation.donationDate.toString() : ""),
-        "Amount": donation.amount?.toString() ?? "",
-        "Fund": donation.fund?.name ?? "",
+        "Amount": (fundAmount ?? donation.amount)?.toString() ?? "",
+        "Fund": fund?.name ?? "",
         "Payment Type": donation.method ?? "",
         "Check Number": donation.methodDetails ?? "",
         "Memo": donation.notes ?? ""
       };
       data.push(row);
-    });
+    }
   });
 
   return Papa.unparse(data);

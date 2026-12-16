@@ -53,7 +53,7 @@ const readTithelyCsv = async (file: File): Promise<ImportDataInterface> => {
       reader.onerror = () => reject(new DOMException("Could not read file"));
       reader.readAsArrayBuffer(file);
     });
-    const sheets = UploadHelper.readXlsx(buffer);
+    const sheets = await UploadHelper.readXlsx(buffer);
     const sheetNames = Object.keys(sheets);
 
     const peopleSheet = sheetNames.find(s => s.toLowerCase().includes("people") || s.toLowerCase().includes("member") || s.toLowerCase().includes("contact")) ?? sheetNames[0];

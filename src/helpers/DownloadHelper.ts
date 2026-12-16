@@ -1,11 +1,11 @@
-import * as XLSX from "xlsx";
 
 export class DownloadHelper {
 
-  static createXlxs(data: Object[]) {
+  static async createXlxs(data: Object[], name = "Sheet One") {
+    const XLSX = await import("xlsx");
     const workbook = XLSX.utils.book_new();
     const worksheet = XLSX.utils.json_to_sheet(data);
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet One");
+    XLSX.utils.book_append_sheet(workbook, worksheet, name);
     const buffer = XLSX.write(workbook, { type: "buffer" });
     return buffer;
   }

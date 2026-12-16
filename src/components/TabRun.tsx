@@ -9,7 +9,7 @@ interface Props {
   exportError?: string | null;
   status: Record<string, string>;
   undoCount?: number;
-  onUndo?: (onProgress?: (done: number, total: number) => void) => Promise<void>;
+  onUndo?: (onProgress?: (done: number, total: number) => void) => Promise<number>;
   batchId?: string;
 }
 
@@ -22,11 +22,15 @@ export const TabRun = (props: Props) => {
   const [undoState, setUndoState] = useState<"idle" | "running" | "done">("idle");
   const [undoProgress, setUndoProgress] = useState({ done: 0, total: 0 });
 
+  const [undoFailures, setUndoFailures] = useState(0);
+
   const runUndo = async () => {
     setConfirmUndo(false);
     setUndoState("running");
-    await props.onUndo?.((done, total) => setUndoProgress({ done, total }));
-    setUndoState("done");
+    setUndoFailures(0);
+    const failures = await props.onUndo?.((done, total) => setUndoProgress({ done, total })) || 0;
+    setUndoFailures(failures);
+    setUndoState(failures ? "idle" : "done");
   };
 
   const getProgress = (name: string) => {
@@ -78,6 +82,7 @@ export const TabRun = (props: Props) => {
   };
 
   const steps = useMemo(() => {
+    if (!props.isExporting) return Object.keys(props.status);
     if (props.dataExportSource === DataSourceType.B1_DB) {
       return [
         "Campuses/Services/Times",
@@ -118,7 +123,7 @@ export const TabRun = (props: Props) => {
       "Lists",
       "Compressing"
     ];
-  }, [props.dataExportSource]);
+  }, [props.dataExportSource, props.isExporting, props.status]);
 
   const { completedCount, errorCount, isAllDone } = useMemo(() => {
     let completed = 0;
@@ -128,14 +133,8 @@ export const TabRun = (props: Props) => {
       if (isComplete(s)) completed++;
       else if (s === "error") errors++;
     }
-    const allDone = props.exportError
-      ? true
-      : steps.every(step => {
-        const s = props.status[step];
-        return isComplete(s) || s === "error";
-      });
-    return { completedCount: completed, errorCount: errors, isAllDone: allDone };
-  }, [props.status, props.exportError, steps]);
+    return { completedCount: completed, errorCount: errors, isAllDone: !props.isExporting };
+  }, [props.status, props.isExporting, steps]);
 
   const progressPercent = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
   // A fatal error can abort before any step is marked "error", so errorCount alone can be 0 on a failed run.
@@ -144,7 +143,6 @@ export const TabRun = (props: Props) => {
   const verb = props.dataExportSource === DataSourceType.B1_DB ? "Import" : "Export";
 
   const getExportSteps = () => {
-    if (!props.isExporting) return null;
 
     const stepsHtml: React.ReactElement[] = [];
     steps.forEach((s) => stepsHtml.push(getProgress(s)));
@@ -229,6 +227,11 @@ export const TabRun = (props: Props) => {
                 </Box>
               )}
 
+              {undoFailures > 0 && (
+                <Alert severity="warning" sx={{ mt: 3 }}>
+                  B1 could not confirm deletion of {undoFailures} records. Retry Undo Import to check only these records.
+                </Alert>
+              )}
               {undoState === "running" && (
                 <Box sx={{ mt: 3, maxWidth: 360, mx: "auto" }}>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
@@ -264,19 +267,9 @@ export const TabRun = (props: Props) => {
   return (
     <Box>
       <Typography variant="h2" sx={{ mb: 0.5 }}>
-        Transfer in Progress
+        {props.isExporting ? "Transfer in Progress" : "Transfer Results"}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Track each step as your data is processed.
-      </Typography>
-
-      {!props.isExporting && !props.exportError && (
-        <Alert severity="info">
-          The transfer will begin once you choose a destination on the previous step.
-        </Alert>
-      )}
-
-      {props.dataExportSource && props.isExporting && getExportSteps()}
+      {props.dataExportSource && getExportSteps()}
     </Box>
   );
 };

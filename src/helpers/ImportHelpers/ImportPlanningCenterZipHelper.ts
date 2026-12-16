@@ -9,7 +9,6 @@ import {
   , ImportFundDonationInterface, ImportDataInterface, ImportFormsInterface
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
 } from "../ImportHelper";
-import JSZip from "jszip";
 import { ContactInfoInterface, NameInterface } from "..";
 
 const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> => {
@@ -35,7 +34,7 @@ const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> =
 
   const fileExt = file.name.split(".").pop();
   const isZip = fileExt === "zip";
-  const zip = isZip ? await JSZip.loadAsync(file) : null;
+  const zip = isZip ? await UploadHelper.readZip(file) : null;
   const fileNames = isZip ? Object.keys(zip.files) : [];
   const peopleFile = isZip ? fileNames.find(name => name.match("export")) : file.name;
   const csvString = isZip ? await zip.file(peopleFile).async("string") : Papa.unparse(await UploadHelper.readCsv(file) as Object[]);

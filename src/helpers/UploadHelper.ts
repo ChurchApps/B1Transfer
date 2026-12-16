@@ -1,6 +1,4 @@
 import Papa from "papaparse";
-import JSZip from "jszip";
-import * as XLSX from "xlsx";
 
 // One parsed CSV row, keyed by header. Blank cells are removed by getStrippedRecord.
 export type CsvRow = Record<string, string>;
@@ -9,15 +7,20 @@ export type SheetRow = Record<string, string | number | boolean>;
 
 export class UploadHelper {
 
-  static zipFiles(files: { name: string, contents: string | Uint8Array }[], zipFileName: string) {
+  static async readZip(file: File) {
+    const { default: JSZip } = await import("jszip");
+    return JSZip.loadAsync(file);
+  }
+
+  static async zipFiles(files: { name: string, contents: string | Uint8Array }[], zipFileName: string) {
+    const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     files.forEach((f) => {
       // JSZip writes strings as UTF-8.
       zip.file(f.name, f.contents);
     });
-    zip.generateAsync({ type: "blob" }).then(content => {
-      UploadHelper.saveBlob(content, zipFileName);
-    });
+    const content = await zip.generateAsync({ type: "blob" });
+    UploadHelper.saveBlob(content, zipFileName);
   }
 
   // Trigger a browser download of a blob.
@@ -111,7 +114,8 @@ export class UploadHelper {
     });
   }
 
-  static readXlsx(arrayBuffer: ArrayBuffer) {
+  static async readXlsx(arrayBuffer: ArrayBuffer) {
+    const XLSX = await import("xlsx");
     // cellDates so Excel date serials (e.g. 26148) become real dates instead of being
     // read as the bare number — otherwise new Date("26148") parses it as the year 26148.
     const workbook = XLSX.read(arrayBuffer, { cellDates: true });

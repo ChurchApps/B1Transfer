@@ -28,9 +28,24 @@ test("importing a Custom CSV into B1 says Import, not Export, on the Run tab", a
 
   await page.getByRole("button", { name: "Continue to Destination" }).click({ timeout: 60000 });
   await page.getByText("B1 Database", { exact: true }).click();
+  let finishBatch!: () => void;
+  const pending = new Promise<void>(resolve => { finishBatch = resolve; });
+  await page.route("**/membership/batches/*/complete", async route => {
+    await pending;
+    await route.continue();
+  });
+  const closing = page.waitForRequest(/\/membership\/batches\/[^/]+\/complete/);
   await page.getByRole("button", { name: "Start Transfer" }).click();
+  try {
+    await closing;
+    await expect(page.getByRole("button", { name: "Start Over" })).toBeDisabled();
+    await expect(page.getByText("Import Complete!")).toHaveCount(0);
+  } finally {
+    finishBatch();
+  }
 
   await expect(page.getByText("All data has been successfully imported into your B1 database.")).toBeVisible({ timeout: 120000 });
+  await expect(page.getByRole("button", { name: "Start Over" })).toBeEnabled();
   await expect(page.getByText("Import Progress")).toBeVisible();
   await expect(page.getByText("Import Complete!")).toBeVisible();
   await expect(page.getByText(/^Export/)).toHaveCount(0);

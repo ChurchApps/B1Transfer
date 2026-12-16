@@ -1,9 +1,9 @@
+import { donationRows } from "./DonationRows";
 import { UploadHelper, PersonHelper, PersonInterface, DownloadHelper } from "..";
 import { ArrayHelper } from "@churchapps/apphelper";
 import {
   ImportHelper
   , ImportGroupServiceTimeInterface
-  , ImportDonationBatchInterface
   , ImportDataInterface
   , ImportHouseholdInterface
 } from "../ImportHelper";
@@ -15,30 +15,30 @@ const generateBreezeZip = async (importData: ImportDataInterface, updateProgress
 
   const files: { name: string, contents: string | Uint8Array }[] = [];
 
-  exportCampuses(importData, runImport);
+  await exportCampuses(importData, runImport);
 
   const peopleFileName = `people-${new Date().toISOString().split("T")[0]}.xlsx`;
   const peopleData = await exportPeople(importData, runImport);
-  const peopleXlxsBuffer = DownloadHelper.createXlxs(peopleData);
+  const peopleXlxsBuffer = await DownloadHelper.createXlxs(peopleData);
   files.push({ name: peopleFileName, contents: peopleXlxsBuffer });
 
-  exportPhotos(importData.people, files, runImport);
+  await exportPhotos(importData.people, files, runImport);
 
   const groupsFileName = `events-${new Date().toISOString().split("T")[0]}.xlsx`;
   const eventData = await exportGroups(importData, runImport);
-  const eventXlxsBuffer = DownloadHelper.createXlxs(eventData);
+  const eventXlxsBuffer = await DownloadHelper.createXlxs(eventData);
   files.push({ name: groupsFileName, contents: eventXlxsBuffer });
 
   const donationsFileName = `giving-${new Date().toISOString().split("T")[0]}.xlsx`;
   const dontationData = await exportDonations(importData, runImport);
-  const donationXlxsBuffer = DownloadHelper.createXlxs(dontationData);
+  const donationXlxsBuffer = await DownloadHelper.createXlxs(dontationData, "Total Contributions");
   files.push({ name: donationsFileName, contents: donationXlxsBuffer });
 
-  exportAttendance(importData, runImport);
+  await exportAttendance(importData, runImport);
 
-  exportForms(importData, runImport);
+  await exportForms(importData, runImport);
 
-  runStep("Compressing", updateProgress, () => compressZip(files, "BreezeExport.zip"));
+  await runStep("Compressing", updateProgress, () => compressZip(files, "BreezeExport.zip"));
 
 };
 const exportCampuses = async (_importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
@@ -55,6 +55,7 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
   await runImport("People", async () => {
     people.forEach((p) => {
       const household = tmpHouseholds.find(h => p.householdKey === h.importKey);
+      const birthday = ImportHelper.toDateOnly(p.birthDate);
       const row = {
         "Breeze ID": p.importKey,
         "First Name": p.name.first,
@@ -66,9 +67,9 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         Status: p.membershipStatus,
         "Marital Status": p.maritalStatus,
         Birthdate: p.birthDate,
-        "Birthdate Month/Day": new Date(p.birthDate).getMonth() + "/" + new Date(p.birthDate).getDay(),
-        Age: PersonHelper.calculateAge(new Date(p.birthDate)),
-        Family: household.name ?? p.name.last,
+        "Birthdate Month/Day": birthday ? birthday.slice(5).replace("-", "/") : "",
+        Age: birthday ? PersonHelper.calculateAge(new Date(birthday + "T00:00:00")) : "",
+        Family: household?.name ?? "",
         "Family Role": p.householdRole,
         School: p.school,
         "Graduation Year": p.graduationDate,
@@ -117,7 +118,6 @@ const exportGroups = async (importData : ImportDataInterface, runImport: (keyNam
 };
 
 const exportDonations = async (importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  const { batches, donations } = importData;
   const data: Record<string, unknown>[] = [];
 
   await runImport("Funds", async () => {
@@ -127,17 +127,16 @@ const exportDonations = async (importData : ImportDataInterface, runImport: (key
   });
 
   await runImport("Donations", async () => {
-    donations.forEach((donation) => {
-      const batch: ImportDonationBatchInterface = ImportHelper.getByImportKey(batches, donation.batchKey);
+    for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
       const row = {
-        Date: batch.batchDate,
-        Batch: donation.batchKey,
+        Date: donation.donationDate || batch?.batchDate || "",
+        Batch: batch?.name || donation.batchKey || "",
         "Payment ID": "",
-        "Person ID": donation.person?.id,
+        "Person ID": donation.person?.id || donation.personKey || donation.personId,
         "First Name": donation.person?.name.first,
         "Last Name": donation.person?.name.last,
-        Amount: donation.amount,
-        "Fund(s)": donation.fund?.name,
+        Amount: fundAmount ?? donation.amount,
+        "Fund(s)": fund?.name,
         "Method ID": donation.method,
         "Account Number": "",
         "Check Number": "",
@@ -145,7 +144,7 @@ const exportDonations = async (importData : ImportDataInterface, runImport: (key
         Note: donation.notes
       };
       data.push(row);
-    });
+    }
   });
 
   await runImport("Donation Funds", async () => {
@@ -172,10 +171,10 @@ const exportForms = async (_importData : ImportDataInterface, runImport: (keyNam
 const exportPhotos = async (people: PersonInterface[], files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
   await runImport("Photos", async () => {
     const result: Promise<void>[] = [];
-    people.forEach(async (p) => {
-      if (p.photoUpdated !== undefined) result.push(UploadHelper.downloadImageBytes(files, p.id.toString() + ".png", p.photo));
+    people.forEach((p) => {
+      if (p.photoUpdated !== undefined && p.id && p.photo) result.push(UploadHelper.downloadImageBytes(files, p.id + ".png", p.photo));
     });
-    Promise.all(result);
+    await Promise.all(result);
   });
 };
 

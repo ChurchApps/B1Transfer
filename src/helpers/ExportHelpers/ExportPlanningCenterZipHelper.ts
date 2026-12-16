@@ -7,29 +7,29 @@ const generatePlanningCenterZip = async (importData: ImportDataInterface, update
 
   const runImport = (keyName: string, code: () => void) => runStep(keyName, updateProgress, code);
 
-  exportCampuses(importData, runImport);
+  await exportCampuses(importData, runImport);
 
   files.push({ name: "people.csv", contents: await exportPeople(importData, runImport) });
 
-  exportPhotos(files, runImport);
+  await exportPhotos(files, runImport);
 
-  exportGroups(importData, runImport);
+  await exportGroups(importData, runImport);
 
-  exportGroupMembers(importData, runImport);
+  await exportGroupMembers(importData, runImport);
 
-  exportDonations(importData, runImport);
+  await exportDonations(importData, runImport);
 
-  exportAttendance(importData, runImport);
+  await exportAttendance(importData, runImport);
 
-  exportForms(importData, runImport);
+  await exportForms(importData, runImport);
 
-  exportQuestions(importData, runImport);
+  await exportQuestions(importData, runImport);
 
-  exportFormSubmissions(importData, runImport);
+  await exportFormSubmissions(importData, runImport);
 
-  exportAnswers(importData, runImport);
+  await exportAnswers(importData, runImport);
 
-  runStep("Compressing", updateProgress, () => compressZip(files, "PlanningCenterExport.zip"));
+  await runStep("Compressing", updateProgress, () => compressZip(files, "PlanningCenterExport.zip"));
 };
 
 const exportCampuses = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
@@ -101,8 +101,8 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         "Home Email": p.contactInfo.email ?? "",
         "Work Email": p.contactInfo.workEmail ?? "",
         "Other Email": "",
-        "Household ID": household.id ?? "",
-        "Household Name": household.name ?? p.name.last,
+        "Household ID": household?.id ?? household?.importKey ?? "",
+        "Household Name": household?.name ?? "",
         "Household Primary Contact": "",
         "Background Check Cleared": "",
         "Background Check Created At": "",

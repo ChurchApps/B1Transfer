@@ -227,37 +227,6 @@ export class ImportHelper {
     return result;
   }
 
-  static getOrCreateVisit(visits: ImportVisitInterface[], data: CsvRow, serviceTimes: ImportServiceTimeInterface[]) {
-    const serviceTime: ImportServiceTimeInterface = this.getByImportKey(serviceTimes, data.serviceTimeKey);
-    const serviceKey = (serviceTime === null) ? "" : serviceTime.serviceKey;
-    const sameDay = (a: unknown, b: unknown) => {
-      const left = this.toDateOnly(a as string);
-      return !!left && left === this.toDateOnly(b as string);
-    };
-    for (let i = 0; i < visits.length; i++) {
-      const v = visits[i];
-      if (v.personKey === data.personKey && v.serviceKey === serviceKey && v.groupKey === data.groupKey && sameDay(v.visitDate, data.date)) return v;
-    }
-    const result = {
-      importKey: (visits.length + 1).toString(),
-      visitDate: new Date(data.date),
-      personKey: data.personKey,
-      serviceKey: serviceKey,
-      groupKey: data.groupKey,
-      checkinType: data.checkinType || undefined,
-      checkinTime: data.checkinTime ? new Date(data.checkinTime) : undefined
-    } as ImportVisitInterface;
-    visits.push(result);
-    return result;
-  }
-
-  static getOrCreateSession(sessions: ImportSessionInterface[], sessionDate: Date, groupKey: string, serviceTimeKey: string) {
-    for (let i = 0; i < sessions.length; i++) if (sessions[i].sessionDate.toString() === sessionDate.toString() && sessions[i].groupKey === groupKey && sessions[i].serviceTimeKey === serviceTimeKey) return sessions[i];
-    const result = { importKey: (sessions.length + 1).toString(), sessionDate: sessionDate, groupKey: groupKey, serviceTimeKey: serviceTimeKey } as ImportSessionInterface;
-    sessions.push(result);
-    return result;
-  }
-
   static getOrCreateCampus(campuses: ImportCampusInterface[], campusName: string, details?: Partial<ImportCampusInterface>) {
     if (campusName === undefined || campusName === null || campusName === "") return null;
     let result = ArrayHelper.getOne(campuses, "name", campusName);
