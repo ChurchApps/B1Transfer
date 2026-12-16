@@ -1,8 +1,7 @@
+import { donationRows } from "./DonationRows";
 import { UploadHelper } from "..";
 import {
-  ImportHelper
-  , ImportDonationBatchInterface
-  , ImportDataInterface
+  ImportDataInterface
   , ImportHouseholdInterface
 } from "../ImportHelper";
 import Papa from "papaparse";
@@ -28,7 +27,7 @@ const generateTithelyZip = async (importData: ImportDataInterface, updateProgres
   }
 
   await runImport("Compressing", async () => {
-    UploadHelper.zipFiles(files, "TithelyExport.zip");
+    await UploadHelper.zipFiles(files, "TithelyExport.zip");
   });
 };
 
@@ -70,23 +69,21 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
 };
 
 const exportDonations = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  const { batches, donations } = importData;
   const data: Record<string, unknown>[] = [];
 
   await runImport("Donations", async () => {
-    donations.forEach((donation) => {
-      const batch: ImportDonationBatchInterface = ImportHelper.getByImportKey(batches, donation.batchKey);
+    for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
       const row: Record<string, string> = {
         date: batch?.batchDate ? batch.batchDate.toString() : (donation.donationDate ? donation.donationDate.toString() : ""),
-        amount: donation.amount?.toString() ?? "",
-        fund_name: donation.fund?.name ?? "",
+        amount: (fundAmount ?? donation.amount)?.toString() ?? "",
+        fund_name: fund?.name ?? "",
         payment_method: donation.method ?? "",
         notes: donation.notes ?? "",
         batch_name: batch?.name ?? "",
         individual_id: donation.personKey ?? donation.person?.id ?? ""
       };
       data.push(row);
-    });
+    }
   });
 
   return Papa.unparse(data);

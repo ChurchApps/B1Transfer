@@ -70,7 +70,7 @@ export const TabSource = (props: Props) => {
             reader.onerror = () => reject(new DOMException("Could not read file"));
             reader.readAsArrayBuffer(file);
           });
-          const sheets = UploadHelper.readXlsx(buffer);
+          const sheets = await UploadHelper.readXlsx(buffer);
           const firstSheet = Object.keys(sheets)[0];
           data = sheets[firstSheet];
         } else {

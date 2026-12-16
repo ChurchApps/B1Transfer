@@ -42,9 +42,16 @@ export const Home = () => {
   const [batchId, setBatchId] = useState<string | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<string>("step1");
 
+  const [undoing, setUndoing] = useState(false);
   const handleUndo = async (onProgress?: (done: number, total: number) => void) => {
-    await undoB1DbImport(undoLog, onProgress);
-    setUndoLog([]);
+    setUndoing(true);
+    try {
+      const failed = await undoB1DbImport(undoLog, onProgress);
+      setUndoLog(failed);
+      return failed.length;
+    } finally {
+      setUndoing(false);
+    }
   };
 
   const [showFinalCount, setShowFinalCount] = useState<boolean>(false);
@@ -86,7 +93,7 @@ export const Home = () => {
           <Stepper nonLinear alternativeLabel activeStep={activeIndex} sx={{ mb: 4 }}>
             {STEPS.map((s, i) => (
               <Step key={s.key} completed={i < activeIndex}>
-                <StepButton color="inherit" disabled={i >= activeIndex || isExporting} onClick={() => setActiveTab(s.key)}>
+                <StepButton color="inherit" disabled={i >= activeIndex || activeTab === "step4"} onClick={() => setActiveTab(s.key)}>
                   {s.label}
                 </StepButton>
               </Step>
@@ -131,7 +138,7 @@ export const Home = () => {
 
           {importData && (
             <Box sx={{ mt: 3, display: "flex", justifyContent: "center" }}>
-              <Button onClick={handleStartOver} variant="outlined" color="error">
+              <Button disabled={isExporting || undoing} onClick={handleStartOver} variant="outlined" color="error">
                 Start Over
               </Button>
             </Box>

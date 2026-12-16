@@ -1,6 +1,7 @@
 import { UploadHelper } from "..";
 
-const sleep = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds));
+// Yield for progress rendering without adding 100 ms of fixed latency to each step.
+const yieldToBrowser = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 export const runStep = async (
   keyName: string,
@@ -10,7 +11,7 @@ export const runStep = async (
 ): Promise<void> => {
   updateProgress(keyName, "running");
   try {
-    await sleep(100);
+    await yieldToBrowser();
     await code();
     if (!skipComplete) updateProgress(keyName, "complete");
   } catch (e) {
@@ -21,6 +22,4 @@ export const runStep = async (
   }
 };
 
-export const compressZip = (files: { name: string, contents: string | Uint8Array }[], filename: string) => {
-  UploadHelper.zipFiles(files, filename);
-};
+export const compressZip = UploadHelper.zipFiles;
