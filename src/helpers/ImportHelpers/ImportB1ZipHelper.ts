@@ -495,19 +495,24 @@ const loadGroups = (data: CsvRow[]) => {
 
 const loadGroupMembers = (data: CsvRow[]) => {
   groupMembers = [];
+  let skipped = 0;
   for (let i = 0; i < data.length; i++) {
-    if (data[i].groupKey === undefined) continue;
     // Exports include memberships for people or groups that aren't in the file; skip those rows.
-    if (!ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) continue;
+    if (data[i].groupKey === undefined || !ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) {
+      if (Object.keys(data[i]).length > 0) skipped++;
+      continue;
+    }
     const leader = csvBool(data[i].leader);
     groupMembers.push({ groupKey: data[i].groupKey, personKey: data[i].personKey, leader: leader === true } as ImportGroupMemberInterface);
   }
+  if (skipped > 0) console.warn("B1 ZIP: groupmembers.csv rows skipped without a matching group or person:", skipped);
 };
 
 const loadPeople = async (data: CsvRow[], zip: JSZip) => {
   people = [];
   households = [];
   acceptedPeopleRows = [];
+  let skipped = 0;
   const photoPromises: Promise<void>[] = [];
   for (let i = 0; i < data.length; i++) {
     if (data[i].lastName !== undefined) {
@@ -542,8 +547,11 @@ const loadPeople = async (data: CsvRow[], zip: JSZip) => {
       }
       people.push(p as ImportPersonInterface);
       acceptedPeopleRows.push(rawRow);
+    } else if (Object.keys(data[i]).length > 0) {
+      skipped++;
     }
   }
+  if (skipped > 0) console.warn("B1 ZIP: people.csv rows skipped without a last name:", skipped);
   await Promise.all(photoPromises);
   return people;
 };

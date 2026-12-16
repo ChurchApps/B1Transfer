@@ -94,3 +94,40 @@ test("a B1 zip loads form submission dates as Dates and leaves blank or bad ones
   assert.equal(result.formSubmissions[1].submissionDate, undefined);
   assert.equal(result.formSubmissions[2].submissionDate, undefined);
 });
+
+
+// Keep the existing matching rules. Only aggregate counts should reach the console.
+test("reports skipped people and memberships without logging row data", async t => {
+  const warn = t.mock.method(console, "warn", (...args: unknown[]) => void args);
+  const zip = new JSZip();
+  zip.file("people.csv", "importKey,firstName,lastName\n1,Ada,Example\n2,SingleName,\n\n");
+  zip.file("groups.csv", "importKey,name\n10,Example\n");
+  zip.file("groupmembers.csv", "groupKey,personKey,leader\n10,1,true\n10,2,false\n99,1,false\n\n");
+  const result = await readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
+  assert.equal(result.people.length, 1);
+  assert.equal(result.groupMembers.length, 1);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
+    ["B1 ZIP: people.csv rows skipped without a last name:", 1],
+    ["B1 ZIP: groupmembers.csv rows skipped without a matching group or person:", 2]
+  ]);
+});
+
+test("blank lines and empty files do not produce skip warnings", async t => {
+  const warn = t.mock.method(console, "warn", (...args: unknown[]) => void args);
+  const zip = new JSZip();
+  zip.file("people.csv", "importKey,firstName,lastName\n1,Ada,Example\n,,\n\n");
+  zip.file("groupmembers.csv", "groupKey,personKey,leader\n,,\n\n");
+  await readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("skip counts are local to a single import", async t => {
+  const warn = t.mock.method(console, "warn", (...args: unknown[]) => void args);
+  const zip = new JSZip();
+  zip.file("people.csv", "importKey,firstName,lastName\n3,Example,\n");
+  zip.file("groupmembers.csv", "groupKey,personKey,leader\n,3,true\n");
+  const data = await zip.generateAsync({ type: "uint8array" });
+  await readB1Zip(data as unknown as File);
+  await readB1Zip(data as unknown as File);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments[1]), [1, 1, 1, 1]);
+});
