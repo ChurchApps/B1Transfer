@@ -12,4 +12,6 @@ EnvironmentHelper.init().then(() => {
       <App />
     </React.StrictMode>
   );
+}).catch(() => {
+  document.getElementById("root")!.textContent = "B1Transfer could not start. Check the service URLs and local language files.";
 });

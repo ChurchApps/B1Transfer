@@ -1,3 +1,4 @@
+import { countRows, Snapshot } from "../helpers/MigrationReview";
 import React, { useState } from "react";
 import { Box, Typography, Button, Alert, Link, FormGroup, FormControlLabel, Checkbox } from "@mui/material";
 import { FormatSelector, FormatOption } from "./FormatSelector";
@@ -24,6 +25,8 @@ const destinationFormats: FormatOption[] = [
 ];
 
 interface Props {
+  checkpoint: () => Promise<void>;
+  setSnapshot: (snapshot: Snapshot) => void;
   dataImportSource?: string;
   importData: ImportDataInterface;
   setActiveTab: (tabName: string) => void;
@@ -125,7 +128,8 @@ export const TabDestination = (props: Props) => {
       try {
         switch (e) {
           case DataSourceType.B1_DB: {
-            const result = await exportToB1Db(exportData, setProgress, props.dataImportSource);
+            props.setSnapshot({ before: countRows(b1Data), selected: countRows(exportData), started: new Date().toISOString() });
+            const result = await exportToB1Db(exportData, setProgress, props.dataImportSource, props.checkpoint);
             props.setUndoLog(result.undoLog);
             props.setBatchId(result.batchId);
             break;

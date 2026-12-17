@@ -1,5 +1,6 @@
+import { detectSource } from "../helpers/DetectSource";
 import React, { useRef, useState, useCallback } from "react";
-import { Box, Typography, Link, Alert } from "@mui/material";
+import { Box, Typography, Link, Alert, Button } from "@mui/material";
 import { CloudUpload } from "@mui/icons-material";
 import { ImportDataInterface } from "../helpers/ImportHelper";
 import { DataSourceType, FieldMapping as FieldMappingType } from "../types";
@@ -56,10 +57,28 @@ export const TabSource = (props: Props) => {
   const [csvData, setCsvData] = useState<SheetRow[]>([]);
   const [showMapping, setShowMapping] = useState(false);
 
-  const processFile = useCallback(async (file: File) => {
+  const [suggestion, setSuggestion] = useState<{ file: File, source: string }>();
+  const [detecting, setDetecting] = useState(false);
+  const detection = useRef(0);
+  const suggestFormat = async (file: File) => {
+    const request = ++detection.current;
+    setDetecting(true);
+    setParseError(null);
+    setSuggestion(undefined);
+    try {
+      const source = await detectSource(file);
+      if (request === detection.current) setSuggestion({ source, file });
+    } catch {
+      if (request === detection.current) setParseError("Could not identify a single format. Choose the source manually.");
+    } finally {
+      if (request === detection.current) setDetecting(false);
+    }
+  };
+
+  const processFile = useCallback(async (file: File, source = props.dataImportSource) => {
     setParseError(null);
 
-    if (props.dataImportSource === DataSourceType.CUSTOM_CSV) {
+    if (source === DataSourceType.CUSTOM_CSV) {
       try {
         let data: SheetRow[];
         const ext = file.name.split(".").pop()?.toLowerCase();
@@ -97,7 +116,7 @@ export const TabSource = (props: Props) => {
     props.setImportData(null);
     try {
       let importData: ImportDataInterface;
-      switch (props.dataImportSource) {
+      switch (source) {
         case DataSourceType.B1_ZIP: {
           importData = await readB1Zip(file);
           break;
@@ -171,6 +190,9 @@ export const TabSource = (props: Props) => {
   };
 
   const handleImportSelection = (e: string) => {
+    detection.current++;
+    setDetecting(false);
+    setSuggestion(undefined);
     setLoginError(false);
     setShowMapping(false);
     setCsvColumns([]);
@@ -220,6 +242,28 @@ export const TabSource = (props: Props) => {
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setParseError(null)}>
           {parseError}
         </Alert>
+      )}
+
+      {!props.dataImportSource && (
+        <Box sx={{ mb: 3 }}>
+          <Button variant="outlined" component="label" disabled={detecting}>
+            {detecting ? "Checking file…" : "Detect format from file"}
+            <input hidden type="file" accept=".zip,.csv,.xlsx,.xls" onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void suggestFormat(file);
+              event.target.value = "";
+            }} />
+          </Button>
+          {suggestion && (
+            <Alert severity="info" sx={{ mt: 2 }}>
+              Suggested format for {suggestion.file.name} is {sourceFormats.find(option => option.value === suggestion.source)?.label}.
+              <Button onClick={() => {
+                handleImportSelection(suggestion.source);
+                void processFile(suggestion.file, suggestion.source);
+              }}>Use suggested format</Button>
+            </Alert>
+          )}
+        </Box>
       )}
 
       <FormatSelector options={primaryFormats} value={props.dataImportSource} onSelect={handleImportSelection} />

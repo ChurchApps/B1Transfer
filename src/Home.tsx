@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { ImportGate } from "./helpers/ImportGate";
+import { Snapshot } from "./helpers/MigrationReview";
+import { Reconciliation } from "./components/Reconciliation";
+import { useEffect, useRef, useState } from "react";
 import { Box, Typography, Button, Card, CardContent, Stack, Stepper, Step, StepButton } from "@mui/material";
 import "react-activity/dist/Dots.css";
 import "react-activity/dist/Windmill.css";
@@ -29,11 +32,28 @@ const STEPS = [
 ];
 
 export const Home = () => {
+  const [paused, setPaused] = useState(false);
+  const gate = useRef<ImportGate>(undefined);
+  const checkpoint = () => {
+    gate.current ??= new ImportGate(setPaused);
+    return gate.current.checkpoint();
+  };
+  useEffect(() => () => gate.current?.cancel(), []);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
   const [dataImportSource, setDataImportSource] = useState<string | null>(null);
   const [dataExportSource, setDataExportSource] = useState<string | null>(null);
 
   const [importData, setImportData] = useState<ImportDataInterface | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  useEffect(() => {
+    if (!isExporting) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isExporting]);
   const [exportError, setExportError] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
 
@@ -61,6 +81,9 @@ export const Home = () => {
   const activeIndex = STEPS.findIndex(s => s.key === activeTab);
 
   const handleStartOver = () => {
+    setPaused(false);
+    gate.current = undefined;
+    setSnapshot(undefined);
     setActiveTab("step1");
     setImportData(null);
     setDataImportSource(null);
@@ -87,7 +110,7 @@ export const Home = () => {
                 Back up your B1 data, move it to another system, or load existing data into B1 for the first time.
               </Typography>
             </Box>
-            <Button variant="outlined" href="https://b1.church/" sx={{ flexShrink: 0 }}>Go to B1</Button>
+            <Button variant="outlined" href={import.meta.env.VITE_API_BASE_URL === undefined ? "https://b1.church/" : import.meta.env.VITE_B1_ROOT || "/"} sx={{ flexShrink: 0 }}>Go to B1</Button>
           </Stack>
 
           <Stepper nonLinear alternativeLabel activeStep={activeIndex} sx={{ mb: 4 }}>
@@ -112,6 +135,8 @@ export const Home = () => {
                 )}
                 {activeTab === "step3" && (
                   <TabDestination
+                    checkpoint={checkpoint}
+                    setSnapshot={setSnapshot}
                     importData={importData}
                     setActiveTab={setActiveTab}
                     dataImportSource={dataImportSource}
@@ -129,8 +154,19 @@ export const Home = () => {
                     setBatchId={setBatchId}
                   />
                 )}
+                {activeTab === "step4" && snapshot && isExporting && (
+                  <Box>
+                    <Button variant="outlined" onClick={() => paused ? gate.current?.resume() : gate.current?.pause()}>
+                      {paused ? "Resume import" : "Pause after current step"}
+                    </Button>
+                    {paused && <Typography role="status">The current step can finish. Keep this tab open and resume when connected to continue with the next step.</Typography>}
+                  </Box>
+                )}
                 {activeTab === "step4" && (
                   <TabRun dataExportSource={dataExportSource} isExporting={isExporting} exportError={exportError} status={status} undoCount={undoLog.length} onUndo={handleUndo} batchId={batchId} />
+                )}
+                {activeTab === "step4" && snapshot && !isExporting && !undoing && (
+                  <Reconciliation snapshot={snapshot} batchId={batchId} />
                 )}
               </ErrorBoundary>
             </CardContent>

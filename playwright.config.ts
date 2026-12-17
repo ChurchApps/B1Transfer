@@ -24,6 +24,7 @@ export default defineConfig({
 
   use: {
     baseURL,
+    launchOptions: process.env.API_BASE ? { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"] } : {},
     storageState: STORAGE_STATE_PATH,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
@@ -32,7 +33,7 @@ export default defineConfig({
     navigationTimeout: 30 * 1000
   },
 
-  webServer: [
+  webServer: process.env.API_BASE ? undefined : [
     {
       command: "npm --prefix ../Api run dev",
       url: "http://localhost:8084/health",

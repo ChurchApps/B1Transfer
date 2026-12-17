@@ -6,7 +6,7 @@ import { graceJwt } from "./helpers/api";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(__dirname, ".tmp");
-const API = "http://localhost:8084";
+const API = process.env.API_BASE || "http://localhost:8084";
 const SAMPLE_PATH = path.join(__dirname, "..", "public", "sampleimport.zip");
 const OLD_FORMAT_PATH = path.join(__dirname, "fixtures", "sampleimport-v1.zip");
 

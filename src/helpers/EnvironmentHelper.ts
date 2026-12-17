@@ -1,3 +1,4 @@
+import { localServices } from "./SelfHost";
 import { ApiHelper, CommonEnvironmentHelper, Locale } from "@churchapps/apphelper";
 
 export class EnvironmentHelper {
@@ -12,7 +13,10 @@ export class EnvironmentHelper {
       case "prod": EnvironmentHelper.initProd(); break;
       default: EnvironmentHelper.initDev(); break;
     }
-    EnvironmentHelper.Common.init(stage);
+    const { VITE_API_BASE_URL, VITE_CONTENT_ROOT, VITE_B1_ROOT } = import.meta.env;
+    if (VITE_API_BASE_URL !== undefined) {
+      Object.assign(EnvironmentHelper.Common, localServices(VITE_API_BASE_URL, VITE_CONTENT_ROOT, VITE_B1_ROOT, location.origin));
+    } else EnvironmentHelper.Common.init(stage);
 
 
     ApiHelper.apiConfigs = [
