@@ -2,6 +2,8 @@
 
 An import/export/conversion tool for B1
 
+[Self-hosting, migration review and local SQLite tests](deploy/self-host.md)
+
 ## Get Involved
 
 ### 🤝 Help Support Us

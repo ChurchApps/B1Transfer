@@ -89,11 +89,15 @@ const postInBatches = async <T extends { id?: string }>(
 
 interface ImportResult { undoLog: UndoEntry[]; batchId?: string }
 
-const runDatabaseImport = async (exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string): Promise<ImportResult> => {
+const runDatabaseImport = async (exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string, checkpoint?: () => Promise<void>): Promise<ImportResult> => {
 
   undoLog = [];
 
-  const runImport = (keyName: string, code: () => void, skipComplete = false) => runStep(keyName, updateProgress, code, skipComplete);
+  const runImport = async (keyName: string, code: () => void, skipComplete = false) => {
+    await checkpoint?.();
+    return runStep(keyName, updateProgress, code, skipComplete);
+  };
+  await checkpoint?.();
 
   let batchId: string | undefined;
   try {
@@ -601,7 +605,7 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
     } else {
       updateProgress("Donations", "complete");
     }
-  }, true);
+  });
   return tmpFunds;
 };
 

@@ -1,5 +1,5 @@
 const DEFAULT_BASE_URL = "http://localhost:3102";
-const API_BASE = "http://localhost:8084";
+const API_BASE = process.env.API_BASE || "http://localhost:8084";
 // Tests work against either ENVIRONMENT=demo (stage demo deployments) or
 // ENVIRONMENT=dev pointed at localhost — same set reset-demo accepts.
 const ALLOWED_ENVIRONMENTS = ["demo", "dev"];
@@ -43,9 +43,11 @@ function checkBaseUrl() {
 }
 
 async function checkApiHealth() {
+  const api = new URL(API_BASE);
+  if (!["localhost", "127.0.0.1"].includes(api.hostname) || api.origin !== API_BASE) refuse("API_BASE must be a loopback origin.");
   let health;
   try {
-    const res = await fetch(`${API_BASE}/health`);
+    const res = await fetch(`${API_BASE}/health`, { redirect: "error" });
     if (!res.ok) refuse(`GET ${API_BASE}/health returned HTTP ${res.status}.`);
     health = await res.json();
   } catch (err) {
@@ -56,7 +58,8 @@ async function checkApiHealth() {
       "The Api dev server should already be running (Playwright webServer starts it).",
     ]);
   }
-  if (!ALLOWED_ENVIRONMENTS.includes(health.environment)) {
+  const disposable = health.environment === "selfhost" && health.disposableSQLite === true;
+  if (!disposable && !ALLOWED_ENVIRONMENTS.includes(health.environment)) {
     refuse([
       `Api reports environment="${health.environment}" but must be one of: ${ALLOWED_ENVIRONMENTS.join(", ")}.`,
       "Set ENVIRONMENT=demo or ENVIRONMENT=dev (against localhost) in Api/.env and restart the Api.",

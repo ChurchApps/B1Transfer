@@ -1,0 +1,15 @@
+.git
+.github
+.env*
+node_modules
+build
+dist
+test-results
+playwright-report
+tests
+.yarn/install-state.gz
+.yarn/cache
+*.pem
+*.key
+*.p12
+*.pfx

@@ -33,10 +33,11 @@ const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> =
   const answers: ImportAnswerInterface[] = [];
 
   const fileExt = file.name.split(".").pop();
-  const isZip = fileExt === "zip";
+  const isZip = fileExt?.toLowerCase() === "zip";
   const zip = isZip ? await UploadHelper.readZip(file) : null;
   const fileNames = isZip ? Object.keys(zip.files) : [];
-  const peopleFile = isZip ? fileNames.find(name => name.match("export")) : file.name;
+  const peopleFile = isZip ? fileNames.find(name => /export[^/]*\.csv$/i.test(name)) || fileNames.find(name => name === "people.csv") : file.name;
+  if (!peopleFile) throw new Error("Missing Planning Center export CSV.");
   const csvString = isZip ? await zip.file(peopleFile).async("string") : Papa.unparse(await UploadHelper.readCsv(file) as Object[]);
   loadPeople(UploadHelper.readCsvString(csvString), people, households);
   return {
@@ -64,6 +65,7 @@ const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> =
 
 // Cells are left unchecked: Planning Center flags such as "Child" come through as text.
 const loadPeople = (data: Record<string, unknown>[], people: ImportPersonInterface[], households: ImportHouseholdInterface[]) => {
+  const householdKeys = new Map<string, string>();
   for (let i = 0; i < data.length; i++) {
     if (data[i]["Last Name"] !== undefined) {
       const p = {
@@ -90,18 +92,19 @@ const loadPeople = (data: Record<string, unknown>[], people: ImportPersonInterfa
         householdName: data[i]["Household Name"] ?? data[i]["Last Name"]
       } as ImportPersonInterface;
 
-      assignHousehold(households, p);
+      // Distinct families can share a name, and an export may be sorted by person.
+      const externalId = String(p.householdId || "").trim();
+      let key = externalId && householdKeys.get(externalId);
+      if (!key) {
+        key = String(households.length + 1);
+        if (externalId) householdKeys.set(externalId, key);
+        households.push({ name: String(data[i]["Household Name"] || data[i]["Last Name"]), importKey: key } as ImportHouseholdInterface);
+      }
+      p.householdKey = key;
+      delete p.householdId;
       people.push(p);
     }
   }
-};
-
-const assignHousehold = (households: ImportHouseholdInterface[], person: ImportPersonInterface & { householdName?: string }) => {
-  const householdName: string = person.householdName;
-  if (households.length === 0 || households[households.length - 1].name !== householdName) {
-    households.push({ name: householdName, importKey: (households.length + 1).toString() } as ImportHouseholdInterface);
-  }
-  person.householdKey = households[households.length - 1].importKey;
 };
 
 export default readPlanningCenterZip;

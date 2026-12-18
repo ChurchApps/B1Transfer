@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(__dirname, ".tmp");
 const EXPORT_PATH = path.join(TMP, "issue-1240-export.zip");
 const RESTORE_PATH = path.join(TMP, "issue-1240-restore.zip");
-const API = "http://localhost:8084";
+const API = process.env.API_BASE || "http://localhost:8084";
 const SEED = "Thistlewood";
 const RESTORED = "Brackenridge";
 

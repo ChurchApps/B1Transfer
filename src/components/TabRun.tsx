@@ -212,7 +212,7 @@ export const TabRun = (props: Props) => {
 
               {props.dataExportSource === DataSourceType.B1_DB && props.batchId && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  This import was saved as a batch and can be undone anytime from B1Admin → Settings → Batches.
+                  Review batch {props.batchId} in B1Admin → Settings → Batches. Some record types are tracked separately.
                 </Typography>
               )}
 
@@ -222,7 +222,7 @@ export const TabRun = (props: Props) => {
                     Undo Import
                   </Button>
                   <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
-                    Deletes the {props.undoCount} records this import created.
+                    Deletes {props.undoCount} tracked records. Verify any custom fields separately.
                   </Typography>
                 </Box>
               )}
@@ -242,7 +242,7 @@ export const TabRun = (props: Props) => {
               )}
 
               {undoState === "done" && (
-                <Alert severity="success" sx={{ mt: 3 }}>Import undone. The records created by this transfer were deleted.</Alert>
+                <Alert severity="success" sx={{ mt: 3 }}>Import undone for tracked records. Check the database counts and any custom fields.</Alert>
               )}
             </CardContent>
           </Card>
@@ -252,7 +252,7 @@ export const TabRun = (props: Props) => {
           <DialogTitle>Undo this import?</DialogTitle>
           <DialogContent>
             <DialogContentText>
-              This will delete the {props.undoCount} records created by this transfer. This cannot be reversed. Continue?
+              This permanently deletes {props.undoCount} tracked records. Continue only if they have not been edited or rolled back in B1Admin.
             </DialogContentText>
           </DialogContent>
           <DialogActions>

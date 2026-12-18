@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 
-const API = "http://localhost:8084";
+const API = process.env.API_BASE || "http://localhost:8084";
 const GRACE = "CHU00000001";
 
 export async function graceJwt(request: APIRequestContext): Promise<string> {

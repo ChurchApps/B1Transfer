@@ -11,7 +11,7 @@ async function globalSetup(config: FullConfig) {
 
   const baseURL = config.projects[0].use.baseURL || process.env.BASE_URL || "http://localhost:3102";
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(config.projects[0].use.launchOptions);
   const context = await browser.newContext();
   const page = await context.newPage();
 

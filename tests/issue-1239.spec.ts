@@ -36,7 +36,7 @@ test("restoring a B1 Import Zip keeps each person's household role", async ({ pa
   await expect(page.getByText(/Import Complete/)).toBeVisible({ timeout: 120000 });
 
   const jwt = await graceJwt(request);
-  const people = await request.get("http://localhost:8084/membership/people/search?term=Quillfeather", { headers: { Authorization: `Bearer ${jwt}` } }).then(r => r.json());
+  const people = await request.get(`${process.env.API_BASE || "http://localhost:8084"}/membership/people/search?term=Quillfeather`, { headers: { Authorization: `Bearer ${jwt}` } }).then(r => r.json());
   const roles = Object.fromEntries(people.map((p: any) => [p.name.first, p.householdRole]));
   expect(roles).toEqual({ Marlow: "Head", Juniper: "Child" });
 });
