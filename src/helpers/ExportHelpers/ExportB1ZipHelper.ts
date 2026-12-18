@@ -259,19 +259,11 @@ const exportGroups = async (importData: ImportDataInterface, runImport: (keyName
       });
     });
   });
-  await runImport("Group Service Times", async () => {
-  });
   return Papa.unparse(data);
 };
 
 const exportDonations = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => Promise<void>) => Promise<void>) => {
   const data: Record<string, unknown>[] = [];
-
-  await runImport("Funds", async () => {
-  });
-
-  await runImport("Donation Batches", async () => {
-  });
 
   await runImport("Donations", async () => {
     for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
@@ -297,8 +289,6 @@ const exportDonations = async (importData: ImportDataInterface, runImport: (keyN
     }
   });
 
-  await runImport("Donation Funds", async () => {
-  });
   return Papa.unparse(data);
 };
 

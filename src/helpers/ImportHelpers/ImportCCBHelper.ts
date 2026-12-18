@@ -1,3 +1,4 @@
+import { amountAt } from "../Giving";
 import {
   ImportHelper, ImportPersonInterface, ImportHouseholdInterface
   , ImportCampusInterface, ImportServiceInterface, ImportServiceTimeInterface
@@ -8,7 +9,7 @@ import {
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
 } from "../ImportHelper";
 import Papa from "papaparse";
-import type { CsvRow } from "../UploadHelper";
+import { UploadHelper, type CsvRow } from "../UploadHelper";
 import { ContactInfoInterface, NameInterface } from "..";
 
 // The CCB family id rides on the person only until households are assigned.
@@ -42,23 +43,21 @@ const readCCBCsv = async (file: File): Promise<ImportDataInterface> => {
   const formSubmissions: ImportFormSubmissions[] = [];
   const answers: ImportAnswerInterface[] = [];
 
-  const text = await file.text();
-  const parsed = Papa.parse<CsvRow>(text, { header: true, skipEmptyLines: true });
-  const data = parsed.data;
-
-  if (data.length > 0) {
-    const cols = Object.keys(data[0]);
-    const colsLower = cols.map(c => c.toLowerCase());
-    const isPeople = colsLower.some(c => c.includes("first name") || c.includes("last name") || c.includes("individual id"));
-    const isGiving = colsLower.some(c => c.includes("amount") || c.includes("transaction date") || c.includes("coa category"));
-
-    if (isPeople) {
-      loadPeople(data, people, households);
-    } else if (isGiving) {
-      loadDonations(data, people, batches, funds, donations, fundDonations);
-    }
+  const archive = /\.zip$/i.test(file.name) ? await UploadHelper.readZip(file) : undefined;
+  const entries = archive ? ["people.csv", "giving.csv"].filter(name => archive.file(name)) : [file.name];
+  for (const name of entries) {
+    const text = archive ? await archive.file(name).async("string") : await file.text();
+    const parsed = Papa.parse<CsvRow>(text, { header: true, skipEmptyLines: "greedy" });
+    if (!parsed.data.length) continue;
+    if (parsed.errors.length) throw new Error(name + " has malformed columns.");
+    const columns = Object.keys(parsed.data[0]).map(c => c.toLowerCase());
+    if (columns.some(c => ["amount", "total", "transaction date", "coa category"].includes(c))) {
+      loadDonations(parsed.data, people, batches, funds, donations, fundDonations);
+    } else if (columns.some(c => /^(first|last)[ _]?name$/.test(c))) loadPeople(parsed.data, people, households);
+    else throw new Error("Expected a CCB people or giving export.");
   }
 
+  if (!people.length && !donations.length && !groups.length) throw new Error("No recognized records found.");
   return {
     people,
     households,
@@ -97,9 +96,7 @@ const assignHousehold = (households: ImportHouseholdInterface[], person: ImportP
     return;
   }
 
-  if (households.length === 0 || households[households.length - 1].name !== householdName) {
-    households.push({ name: householdName, importKey: (households.length + 1).toString() } as ImportHouseholdInterface);
-  }
+  households.push({ name: householdName, importKey: "single-" + person.importKey } as ImportHouseholdInterface);
   person.householdKey = households[households.length - 1].importKey;
 };
 
@@ -108,7 +105,7 @@ const loadPeople = (data: CsvRow[], people: ImportPersonInterface[], households:
     const row = data[i];
     const firstName = getCol(row, "First Name", "first_name", "FirstName");
     const lastName = getCol(row, "Last Name", "last_name", "LastName");
-    if (!lastName && !firstName) continue;
+    if (!lastName && !firstName) throw new Error("Missing name at people row " + (i + 1));
 
     const p = {
       importKey: getCol(row, "Individual ID", "individual_id", "ID", "Person ID") || (i + 1).toString(),
@@ -151,13 +148,11 @@ const loadDonations = (data: CsvRow[], people: ImportPersonInterface[], batches:
   for (let i = 0; i < data.length; i++) {
     const row = data[i];
     const amountStr = getCol(row, "Amount", "amount", "Total");
-    if (!amountStr) continue;
-
-    const amount = Number.parseFloat(amountStr.toString().replace(/[^0-9.-]/g, ""));
-    if (isNaN(amount)) continue;
+    const amount = amountAt(amountStr, i);
 
     const dateStr = getCol(row, "Transaction Date", "Date", "date", "Received Date");
-    const donationDate = dateStr ? new Date(dateStr) : new Date();
+    const donationDate = new Date(dateStr || "");
+    if (!Number.isFinite(donationDate.getTime())) throw new Error("Invalid giving date at data row " + (i + 1));
     const batchName = getCol(row, "Batch", "batch", "Batch Name") || "CCB Import";
     const fundName = getCol(row, "Fund", "COA Category", "fund", "Fund Name", "Category") || "General";
     const method = getCol(row, "Payment Type", "Method", "method", "Type");

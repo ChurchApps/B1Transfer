@@ -44,7 +44,7 @@ test("importing a Custom CSV into B1 says Import, not Export, on the Run tab", a
     finishBatch();
   }
 
-  await expect(page.getByText("All data has been successfully imported into your B1 database.")).toBeVisible({ timeout: 120000 });
+  await expect(page.getByText("Writes finished. Check counts, relationships and giving before relying on these records.")).toBeVisible({ timeout: 120000 });
   await expect(page.getByRole("button", { name: "Start Over" })).toBeEnabled();
   await expect(page.getByText("Import Progress")).toBeVisible();
   await expect(page.getByText("Import Complete!")).toBeVisible();

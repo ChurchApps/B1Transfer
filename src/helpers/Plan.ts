@@ -1,0 +1,198 @@
+import type { ImportDataInterface as Data, ImportPersonInterface as Person } from "./ImportHelper";
+import { giving } from "./Giving";
+import { reviewLinks } from "./MigrationReview";
+import { DataSourceType as Format } from "../types";
+
+export const formats: Record<string, string> = {
+  [Format.B1_DB]: "People, households, groups, attendance, gifts, forms, custom fields and lists. Undo covers tracked creates only.",
+  [Format.B1_ZIP]: "Native exchange archive with people, groups, attendance, giving, forms, custom fields and lists. Keep a separate database backup.",
+  [Format.PLANNING_CENTER_ZIP]: "People and household columns only. No photos, groups, attendance, giving or forms.",
+  [Format.BREEZE_ZIP]: "People, photos, events and giving. No group memberships, attendance or forms.",
+  [Format.TITHELY_CSV]: "People, group and giving CSV files. No photos, attendance or forms.",
+  [Format.CCB_CSV]: "People and giving CSV files. No photos, groups, attendance or forms."
+};
+export function supported(format: string, key: string) {
+  if (!format || format === Format.B1_DB || format === Format.B1_ZIP || key === "people") return true;
+  if (key === "donations") return format !== Format.PLANNING_CENTER_ZIP;
+  return key === "groups" && (format === Format.BREEZE_ZIP || format === Format.TITHELY_CSV);
+}
+
+const norm = (value: unknown) => String(value ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const phone = (p: Person) => norm(p.contactInfo?.mobilePhone).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+const plain = (v: unknown) => norm(v).replace(/[\s.'-]/g, "");
+export const display = (p: Person) => p.name?.display || [p.name?.first, p.name?.last].join(" ").trim() || "Unnamed person";
+const day = (p: Person) => p.birthDate ? String(p.birthDate).slice(0, 10) : "";
+function signals(p: Person) {
+  const keys = new Set<string>();
+  const sourceKey = p.previousImportKey || p.importKey;
+  if (/^(planning|rock|breeze|source[0-9]+)-.+/.test(sourceKey)) keys.add("source ID:" + sourceKey);
+  const email = norm(p.contactInfo?.email);
+  if (email) keys.add("email:" + email);
+  if (phone(p).length >= 7) keys.add("mobile:" + phone(p));
+  const last = plain(p.name?.last);
+  if (last) {
+    for (const first of [p.name?.first, p.name?.nick]) if (plain(first)) keys.add("name:" + plain(first) + "|" + last);
+    if (day(p)) keys.add("birthday:" + day(p) + "|" + last);
+    if (p.contactInfo?.address1) keys.add("address:" + plain(p.contactInfo.address1).replace(/street$/, "st").replace(/road$/, "rd") + "|" + last);
+  }
+  return keys;
+}
+export function candidates(incoming: Person[], existing: Person[]) {
+  const index = new Map<string, Person[]>();
+  for (const p of existing) {
+    for (const key of signals(p)) {
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(p);
+    }
+  }
+  return incoming.flatMap((person, i) => {
+    const choices = new Map<Person, string[]>();
+    for (const key of signals(person)) {
+      for (const other of index.get(key) || []) {
+        if (other === person) continue;
+        if (!choices.has(other)) choices.set(other, []);
+        choices.get(other).push(key.split(":")[0]);
+      }
+    }
+    const matches = Array.from(choices, ([other, reasons]) => ({ other, reasons, conflict: !!day(person) && !!day(other) && day(person) !== day(other) })).filter(m => m.reasons.length > 1 || m.reasons[0] !== "address").sort((a, b) => b.reasons.length - a.reasons.length);
+    return matches.length ? [{ person, i, matches }] : [];
+  });
+}
+
+export function fillBlanks(current: Person, incoming: Person): Person {
+  const result = structuredClone(current);
+  result.contactInfo = { ...current.contactInfo };
+  for (const key of ["email", "mobilePhone", "homePhone", "workPhone"] as const) {
+    if (!result.contactInfo[key] && incoming.contactInfo?.[key]) result.contactInfo[key] = incoming.contactInfo[key];
+  }
+  if (!result.birthDate && incoming.birthDate) result.birthDate = incoming.birthDate;
+  return result;
+}
+
+export type Decision = { action: "link" | "merge", existing: Person } | { action: "skip" };
+export type Decisions = Map<string, Decision>;
+
+// Keep only related rows when a person is excluded. Anonymous gifts are kept for an unfiltered transfer.
+export function subset(data: Data, keep: Set<string>, campus?: string): Data {
+  const people = data.people.filter(p => keep.has(p.importKey));
+  const households = new Set(people.map(p => p.householdKey));
+  const visits = data.visits.filter(v => keep.has(v.personKey || v.personId));
+  const visitKeys = new Set(visits.map(v => v.importKey));
+  const donations = data.donations.filter(d => keep.has(d.personKey || d.personId) || (!campus && !d.personKey && !d.personId));
+  const gifts = new Set(donations.map(d => d.importKey));
+  const relatedGroups = new Set(data.groupMembers.filter(m => keep.has(m.personKey || m.personId)).map(m => m.groupKey || m.groupId));
+  const groups = data.groups.filter(g => !campus || g.campusKey === campus || relatedGroups.has(g.importKey));
+  const groupKeys = new Set(groups.map(g => g.importKey));
+  const formSubmissions = data.formSubmissions.filter(s => (s.contentType === "group" ? groupKeys : keep).has(s.personKey || s.contentId));
+  const submissions = new Set(formSubmissions.map(s => s.importKey));
+  const sessions = data.sessions.filter(s => !campus || groupKeys.has(s.groupKey || s.groupId));
+  const sessionKeys = new Set(sessions.map(s => s.importKey));
+  return {
+    ...data,
+    people,
+    visits,
+    donations,
+    formSubmissions,
+    groups,
+    sessions,
+    households: data.households.filter(h => households.has(h.importKey)),
+    householdPickupPeople: data.householdPickupPeople?.filter(p => households.has(p.householdKey) && (!p.personKey || keep.has(p.personKey))),
+    personFieldValues: data.personFieldValues?.filter(v => keep.has(v.personKey)),
+    groupMembers: data.groupMembers.filter(m => keep.has(m.personKey || m.personId)),
+    groupServiceTimes: data.groupServiceTimes.filter(m => groupKeys.has(m.groupKey || m.groupId)),
+    visitSessions: data.visitSessions.filter(v => visitKeys.has(v.visitKey || v.visitId) && sessionKeys.has(v.sessionKey || v.sessionId)),
+    answers: data.answers.filter(a => submissions.has(a.formSubmissionKey || a.formSubmissionId)),
+    fundDonations: data.fundDonations.filter(a => gifts.has(a.donationKey || a.donationId))
+  };
+}
+
+export function planFor(data: Data, decisions: Decisions) {
+  const skipped = new Set<string>();
+  const linked = new Map<string, Person>();
+  const updates: Person[] = [];
+  const used = new Set<string>();
+  const errors: string[] = [];
+  for (const person of data.people) {
+    const choice = decisions.get(person.importKey);
+    if (!choice) continue;
+    if (choice.action === "skip") skipped.add(person.importKey);
+    else {
+      if (!choice.existing.id || used.has(choice.existing.id)) errors.push("Choose a different destination person for " + display(person));
+      used.add(choice.existing.id);
+      linked.set(person.importKey, choice.existing);
+      if (choice.action === "merge") updates.push(fillBlanks(choice.existing, person));
+    }
+  }
+  const selected = skipped.size ? subset(data, new Set(data.people.map(p => p.importKey).filter(k => !skipped.has(k)))) : data;
+  const people = selected.people.filter(p => !linked.has(p.importKey));
+  const retained = new Set(people.map(p => p.householdKey));
+  const removed = new Set(selected.people.filter(p => linked.has(p.importKey) && !retained.has(p.householdKey)).map(p => p.householdKey));
+  const households = selected.households.filter(h => !removed.has(h.importKey));
+  const prepared = {
+    ...selected,
+    people,
+    households,
+    householdPickupPeople: selected.householdPickupPeople?.filter(p => !removed.has(p.householdKey)),
+    personFieldValues: selected.personFieldValues?.filter(v => !linked.has(v.personKey))
+  };
+  return { prepared, linked, updates, errors, selected, skipped };
+}
+
+export function preflight(data: Data) {
+  const errors = reviewLinks(data);
+  const people = new Set(data.people.map(p => p.importKey));
+  const batches = new Set(data.batches.map(b => b.importKey));
+  const groups = new Set(data.groups.map(g => g.importKey));
+  const forms = new Set(data.forms.map(f => f.importKey));
+  const questions = new Map(data.questions.map(q => [q.questionKey, q.formKey || q.formId]));
+  const submissions = new Map(data.formSubmissions.map(s => [s.importKey, s.formKey || s.formId]));
+  if (questions.size !== data.questions.length) errors.push("Repeated question identifiers");
+  if (batches.size !== data.batches.length) errors.push("Repeated donation batch identifiers");
+  data.questions.forEach((q, i) => {
+    if (!forms.has(q.formKey || q.formId) || (q.parentKey && !questions.has(q.parentKey))) errors.push("Question " + (i + 1) + " needs its form or parent");
+  });
+  data.formSubmissions.forEach((s, i) => {
+    const content = s.contentType === "group" ? groups : people;
+    if (!forms.has(s.formKey || s.formId) || !content.has(s.personKey || s.contentId)) errors.push("Submission " + (i + 1) + " needs its form, person or group");
+  });
+  data.answers.forEach((a, i) => {
+    const form = submissions.get(a.formSubmissionKey || a.formSubmissionId);
+    if (!form || questions.get(a.questionKey || a.questionId) !== form) errors.push("Answer " + (i + 1) + " needs a matching submission and question");
+  });
+  data.personFieldValues?.forEach((v, i) => {
+    if (!people.has(v.personKey)) errors.push("Custom field value " + (i + 1) + " needs a person");
+  });
+  data.donations.forEach((d, i) => {
+    if (!batches.has(d.batchKey || d.batchId)) errors.push("Gift " + (i + 1) + " needs a batch");
+  });
+  data.visits.forEach((v, i) => {
+    if (!groups.has(v.groupKey || v.groupId) && !data.services.some(s => s.importKey === (v.serviceKey || v.serviceId))) errors.push("Visit " + (i + 1) + " needs a service or group");
+    if (!people.has(v.personKey || v.personId)) errors.push("Visit " + (i + 1) + " needs a person");
+  });
+  data.sessions.forEach((s, i) => {
+    if ((s.groupKey || s.groupId) && !groups.has(s.groupKey || s.groupId)) errors.push("Session " + (i + 1) + " needs its group");
+  });
+  data.people.forEach((p, i) => {
+    if (!p.importKey || ![p.name?.first, p.name?.last].some(n => String(n ?? "").trim())) errors.push("Person " + (i + 1) + " needs an identifier and name");
+  });
+  return [...errors, ...giving(data).issues];
+}
+
+// Compare the IDs returned during creation against a fresh read. Counts cannot detect swapped donors.
+export function verifyRecords(planned: Data, current: Data) {
+  const issues: string[] = [];
+  function check<T extends { id?: string }>(name: string, expected: T[], actual: T[], fields: (item: T) => unknown) {
+    const found = new Map(actual.map(row => [row.id, row]));
+    expected.forEach((row, i) => {
+      const saved = found.get(row.id);
+      if (!row.id || !saved || JSON.stringify(fields(row)) !== JSON.stringify(fields(saved))) issues.push(name + " " + (i + 1) + " missing or changed");
+    });
+  }
+  check("Person", planned.people, current.people, p => [norm(p.name?.first), norm(p.name?.last), norm(p.contactInfo?.email), p.householdId]);
+  check("Membership", planned.groupMembers, current.groupMembers, m => [m.groupId, m.personId]);
+  check("Gift", planned.donations, current.donations, d => [d.personId || "", d.batchId, Number(d.amount), String(d.donationDate).slice(0, 10)]);
+  check("Allocation", planned.fundDonations, current.fundDonations, f => [f.fundId, f.donationId, Number(f.amount)]);
+  check("Visit", planned.visits, current.visits, v => v.personId);
+  check("Attendance", planned.visitSessions, current.visitSessions, v => [v.visitId, v.sessionId]);
+  return issues;
+}

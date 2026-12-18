@@ -15,8 +15,6 @@ const generateBreezeZip = async (importData: ImportDataInterface, updateProgress
 
   const files: { name: string, contents: string | Uint8Array }[] = [];
 
-  await exportCampuses(importData, runImport);
-
   const peopleFileName = `people-${new Date().toISOString().split("T")[0]}.xlsx`;
   const peopleData = await exportPeople(importData, runImport);
   const peopleXlxsBuffer = await DownloadHelper.createXlxs(peopleData);
@@ -34,20 +32,9 @@ const generateBreezeZip = async (importData: ImportDataInterface, updateProgress
   const donationXlxsBuffer = await DownloadHelper.createXlxs(dontationData, "Total Contributions");
   files.push({ name: donationsFileName, contents: donationXlxsBuffer });
 
-  await exportAttendance(importData, runImport);
-
-  await exportForms(importData, runImport);
-
   await runStep("Compressing", updateProgress, () => compressZip(files, "BreezeExport.zip"));
 
 };
-const exportCampuses = async (_importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  const data: Record<string, unknown>[] = [];
-  await runImport("Campuses/Services/Times", async () => {
-  });
-  return data;
-};
-
 const exportPeople = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
   const { people } = importData;
   const tmpHouseholds: ImportHouseholdInterface[] = [...importData.households];
@@ -69,6 +56,7 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         Birthdate: p.birthDate,
         "Birthdate Month/Day": birthday ? birthday.slice(5).replace("-", "/") : "",
         Age: birthday ? PersonHelper.calculateAge(new Date(birthday + "T00:00:00")) : "",
+        "Family ID": household?.importKey ?? "",
         Family: household?.name ?? "",
         "Family Role": p.householdRole,
         School: p.school,
@@ -108,23 +96,12 @@ const exportGroups = async (importData : ImportDataInterface, runImport: (keyNam
       });
     });
   });
-  await runImport("Group Service Times", async () => {
-  });
-
-  await runImport("Group Members", async () => {
-  });
 
   return data;
 };
 
 const exportDonations = async (importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
   const data: Record<string, unknown>[] = [];
-
-  await runImport("Funds", async () => {
-  });
-
-  await runImport("Donation Batches", async () => {
-  });
 
   await runImport("Donations", async () => {
     for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
@@ -147,25 +124,7 @@ const exportDonations = async (importData : ImportDataInterface, runImport: (key
     }
   });
 
-  await runImport("Donation Funds", async () => {
-  });
   return data;
-};
-
-const exportAttendance = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Attendance", async () => {
-  });
-};
-
-const exportForms = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Forms", async () => {
-  });
-  await runImport("Questions", async () => {
-  });
-  await runImport("Answers", async () => {
-  });
-  await runImport("Form Submissions", async () => {
-  });
 };
 
 const exportPhotos = async (people: PersonInterface[], files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {

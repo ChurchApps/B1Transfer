@@ -67,7 +67,7 @@ const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> =
 const loadPeople = (data: Record<string, unknown>[], people: ImportPersonInterface[], households: ImportHouseholdInterface[]) => {
   const householdKeys = new Map<string, string>();
   for (let i = 0; i < data.length; i++) {
-    if (data[i]["Last Name"] !== undefined) {
+    if (data[i]["Last Name"] !== undefined || data[i]["First Name"] !== undefined) {
       const p = {
         importKey: data[i]["Person ID"] ?? "",
         name: { title: data[i]["Name Prefix"] ?? "", first: data[i]["First Name"] ?? "", middle: data[i]["Middle Name"] ?? "", last: data[i]["Last Name"] ?? "", suffix: data[i]["Name Suffix"] ?? "", nick: data[i]["Nickname"] ?? "", display: `${data[i]["First Name"] ?? ""} ${data[i]["Last Name"] ?? ""}` } as NameInterface,

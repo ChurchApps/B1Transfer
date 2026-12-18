@@ -26,7 +26,7 @@ export interface ImportGroupInterface extends GroupInterface {
 }
 export interface ImportGroupMemberInterface extends GroupMemberInterface { groupKey: string, personKey: string }
 
-export interface ImportPersonInterface extends PersonInterface { importKey: string, householdKey?: string, campusKey?: string }
+export interface ImportPersonInterface extends PersonInterface { previousImportKey?: string, importKey: string, householdKey?: string, campusKey?: string }
 export interface ImportHouseholdInterface extends HouseholdInterface { importKey: string }
 
 export interface ImportSessionInterface extends SessionInterface { importKey: string, groupKey: string, serviceTimeKey: string }
@@ -90,6 +90,7 @@ export interface ImportPersonFieldInterface { id?: string, importKey: string, na
 export interface ImportPersonFieldValueInterface { personKey: string, fieldName: string, value: string }
 
 export interface ImportDataInterface {
+    notices?: string[]
     people: ImportPersonInterface[],
     households: ImportHouseholdInterface[]
     campuses: ImportCampusInterface[]

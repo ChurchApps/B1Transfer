@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Card, Stack, SvgIconProps, Typography } from "@mui/material";
+import { Box, Card, CardActionArea, Stack, SvgIconProps, Typography } from "@mui/material";
 import { Storage, FolderZip, Air, EventNote, GridOn, Paid, Groups } from "@mui/icons-material";
 import { DataSourceType } from "../types";
 
@@ -26,16 +26,16 @@ interface Props {
 }
 
 export const FormatSelector: React.FC<Props> = ({ options, value, onSelect }) => (
-  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" }, gap: 2, mb: 3 }}>
+  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: options.length === 4 ? "repeat(2, 1fr)" : "repeat(3, 1fr)" }, gap: 2, mb: 3 }}>
     {options.map(opt => {
       const selected = value === opt.value;
       return (
         <Card
           key={opt.value}
-          onClick={() => onSelect(opt.value)}
+
           sx={{
             cursor: "pointer",
-            p: 2,
+            display: "flex",
             borderColor: selected ? "primary.main" : "divider",
             bgcolor: selected ? "action.selected" : "background.paper",
             boxShadow: selected ? (theme) => `inset 0 0 0 1px ${theme.palette.primary.main}` : "none",
@@ -43,19 +43,21 @@ export const FormatSelector: React.FC<Props> = ({ options, value, onSelect }) =>
             "&:hover": { borderColor: "primary.main", bgcolor: selected ? "action.selected" : "action.hover" }
           }}
         >
-          <Stack direction="row" spacing={1.5} alignItems="flex-start">
-            <Box sx={{ color: selected ? "primary.main" : "text.secondary", display: "flex", mt: "2px" }}>
-              {React.cloneElement(ICONS[opt.value], { sx: { fontSize: 28 } })}
-            </Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body1" sx={{ fontWeight: 600, lineHeight: 1.2, color: selected ? "primary.dark" : "text.primary" }}>
-                {opt.label}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-                {opt.description}
-              </Typography>
-            </Box>
-          </Stack>
+          <CardActionArea aria-pressed={selected} onClick={() => onSelect(opt.value)} sx={{ p: 2, textAlign: "left", "&.Mui-focusVisible": { boxShadow: "inset 0 0 0 2px #155eef" } }}>
+            <Stack direction="row" spacing={1.5} alignItems="flex-start">
+              <Box sx={{ color: "primary.main", display: "flex", bgcolor: selected ? "background.paper" : "action.hover", borderRadius: "8px", p: 1 }}>
+                {React.cloneElement(ICONS[opt.value], { sx: { fontSize: 23 } })}
+              </Box>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body1" sx={{ fontWeight: 600, lineHeight: 1.2, color: selected ? "primary.dark" : "text.primary" }}>
+                  {opt.label}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                  {opt.description}
+                </Typography>
+              </Box>
+            </Stack>
+          </CardActionArea>
         </Card>
       );
     })}

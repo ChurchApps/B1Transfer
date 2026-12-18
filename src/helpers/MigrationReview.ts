@@ -52,12 +52,16 @@ export function comparePeople(incoming: Data["people"], existing: Data["people"]
 }
 
 export const countRows = (data: Data): Record<string, number> => Object.fromEntries(
-  Object.entries(data).filter(([, rows]) => Array.isArray(rows)).map(([key, rows]) => [key, rows.length])
+  Object.entries(data).filter(([key, rows]) => key !== "notices" && Array.isArray(rows)).map(([key, rows]) => [key, rows.length])
 );
 export interface Snapshot {
   before: Record<string, number>;
   selected: Record<string, number>;
   started: string;
+  beforeGiving?: ReturnType<typeof import("./Giving").giving>;
+  planned?: Data;
+  merged?: number;
+  updates?: Data["people"];
 }
 
 export function reconcile(snapshot: Snapshot, after: Record<string, number>) {

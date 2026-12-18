@@ -1,3 +1,4 @@
+import { amountAt } from "../Giving";
 import { UploadHelper, CsvRow } from "../UploadHelper";
 import {
   ImportHelper, ImportPersonInterface, ImportHouseholdInterface
@@ -76,6 +77,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
   const personFieldValues: ImportPersonFieldValueInterface[] = [];
   const householdPickupPeople: ImportHouseholdPickupInterface[] = [];
   const lists: ImportListInterface[] = [];
+  const notices: string[] = [];
   const acceptedPeopleRows: CsvRow[] = [];
 
   const loadAnswers = (data: ImportAnswerInterface[]) => {
@@ -271,7 +273,9 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
     const batchesById = new Map<string, ImportDonationBatchInterface>();
     const batchesWithoutIds: ImportDonationBatchInterface[] = [];
     for (let i = 0; i < data.length; i++) {
-      if (data[i].amount !== undefined) {
+      if (!Object.values(data[i]).some(v => String(v ?? "").trim())) continue;
+      if (data[i].amount === undefined) throw new Error("Missing giving amount at data row " + (i + 1));
+      {
         const d = data[i];
         const hasBatchDate = d.batchDate !== undefined && d.batchDate !== "";
         const batchName = (d.batchName && d.batchName.toString().trim()) || d.batch || "";
@@ -294,6 +298,9 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
         const fund = d.fund ? ImportHelper.getOrCreateFund(funds, d.fund, { taxDeductible: csvBool(d.taxDeductible), visible: csvBool(d.visible) }) : null;
         const explicitKey = d.donationKey?.toString().trim();
         let donation = explicitKey ? donationsByKey.get(explicitKey) : undefined;
+        if (donation && (donation.amount !== amountAt(d.amount, i) || donation.personKey !== d.personKey || donation.batchKey !== batch.importKey || (donation.currency || "") !== (d.currency || ""))) {
+          throw new Error("Conflicting split gift details at data row " + (i + 1));
+        }
         if (!donation) {
           donation = {
             importKey: explicitKey || nextDonationKey(),
@@ -301,7 +308,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
             personKey: d.personKey,
             personId: d.personKey,
             donationDate: ImportHelper.toDateOnly(d.date) || new Date(d.date).toISOString(),
-            amount: Number.parseFloat(d.amount),
+            amount: amountAt(d.amount, i),
             method: d.method,
             methodDetails: d.methodDetails,
             notes: d.notes,
@@ -317,7 +324,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
           donations.push(donation);
         }
         if (fund) {
-          const fundAmount = d.fundAmount !== undefined && d.fundAmount !== "" ? Number.parseFloat(d.fundAmount) : Number.parseFloat(d.amount);
+          const fundAmount = d.fundAmount !== undefined && d.fundAmount !== "" ? amountAt(d.fundAmount, i) : amountAt(d.amount, i);
           fundDonations.push({ donationKey: donation.importKey, fundKey: fund.importKey, amount: fundAmount } as ImportFundDonationInterface);
         }
       }
@@ -340,7 +347,10 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
     for (const row of data) {
       const { personKey, groupKey, serviceTimeKey } = row;
       // Deleted groups can still appear in the attendance export.
-      if (personKey === undefined || groupKey === undefined || !knownGroups.has(groupKey)) continue;
+      if (personKey === undefined || groupKey === undefined || !knownGroups.has(groupKey)) {
+        if (Object.keys(row).length) notices.push("Skipped attendance with an unknown group or missing person key " + (personKey || ""));
+        continue;
+      }
 
       const sessionDate = new Date(row.date);
       const sessionKey = JSON.stringify([sessionDate.getTime(), groupKey, serviceTimeKey]);
@@ -454,7 +464,10 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
     for (let i = 0; i < data.length; i++) {
       if (data[i].groupKey === undefined) continue;
       // Exports include memberships for people or groups that aren't in the file; skip those rows.
-      if (!ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) continue;
+      if (!ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) {
+        notices.push("Skipped groupmembers.csv row " + (i + 2) + " with a missing person or group");
+        continue;
+      }
       const leader = csvBool(data[i].leader);
       groupMembers.push({ groupKey: data[i].groupKey, personKey: data[i].personKey, leader: leader === true } as ImportGroupMemberInterface);
     }
@@ -483,19 +496,22 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
         assignHousehold(data[i]);
         if (p.photo !== undefined) {
           const photoFile = zip?.file(p.photo);
+          delete p.photo;
+          if (!photoFile) notices.push("Missing photo for people.csv row " + (i + 2));
           if (photoFile) {
             photoPromises.push(
               photoFile.async("base64").then((base64: string) => {
                 if (base64) p.photo = "data:image/png;base64," + base64;
               }).catch((e: unknown) => {
-                console.error(`Failed to load photo ${p.photo}`, e);
+                notices.push("Unreadable photo for people.csv row " + (i + 2));
+                console.error("Could not read archive photo", e);
               })
             );
           }
         }
         people.push(p as ImportPersonInterface);
         acceptedPeopleRows.push(rawRow);
-      }
+      } else if (Object.keys(data[i]).length) notices.push("Skipped people.csv row " + (i + 2) + " without a last name");
     }
     await Promise.all(photoPromises);
     return people;
@@ -628,6 +644,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
   }
 
   return {
+    notices,
     people: people,
     households: households,
     campuses: campuses,

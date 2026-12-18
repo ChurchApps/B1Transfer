@@ -1,3 +1,4 @@
+import { Review } from "./Review";
 import { Box, Typography, Button } from "@mui/material";
 import { ImportDataInterface } from "../helpers/ImportHelper";
 import { ImportPreview } from "../components";
@@ -5,6 +6,7 @@ import { Loading } from "./ui";
 import { DataSourceType } from "../types";
 
 interface Props {
+  setImportData: (data: ImportDataInterface) => void;
   dataImportSource?: string;
   importData: ImportDataInterface;
   isLoadingSourceData: boolean;
@@ -25,6 +27,7 @@ export const TabPreview = (props: Props) => {
         Review what was found before choosing a destination.
       </Typography>
 
+      {props.importData && <Review data={props.importData} source={props.dataImportSource} change={props.setImportData} />}
       {props.isLoadingSourceData && props.dataImportSource === DataSourceType.B1_DB && (
         <Loading message="Loading data from B1 database..." />
       )}

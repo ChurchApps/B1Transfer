@@ -35,10 +35,10 @@ Open `/login` directly and verify network requests use your API. Test the entire
 
 1. Back up the destination and verify the backup. Sign in before selecting a file for a database import.
 2. Use **Detect format from file** or select a format manually. Check the suggestion. A generic spreadsheet requires field mapping. For Planning Center, keep household IDs intact. People without IDs for their households are placed in separate households to avoid combining unrelated families.
-3. Preview the data and select categories. Review missing links and email or mobile matches against the destination. The tool creates new people. It does not merge existing people. Correct the file before continuing if necessary.
+3. Preview the data and select categories. Review missing links and email or mobile matches against the destination. By default the tool creates new people. Review [linking, merging and skipped records](migration.md) before continuing. Correct the file before continuing if necessary.
 4. During an import you can pause at the next step boundary. Stay on the page. If the browser reports offline at a checkpoint, reconnect and select **Resume import**. A current step can include several requests. A failed write may have committed, so failed writes are never automatically replayed. A closed tab cannot resume.
 5. After success or interruption select **Check database counts**. Download a JSON report of before, selected, current, change and difference counts. This check reads the database again without writing. Concurrent edits and generated rows affect totals. Verify actual records before retrying.
-6. For a completed import, **Undo Import** attempts to delete tracked records in reverse order. Only use it before anyone edits the imported records. Batch tracking covers a subset of endpoints. Check B1Admin Settings → Batches when available, check custom fields separately, and verify the results against the backup. Do not run two rollback methods on the same records.
+6. For a completed import, **Undo Import** attempts to reverse tracked creates and restore reviewed profile updates in reverse order. Only use it before anyone edits the imported records. Batch tracking covers a subset of endpoints. Check B1Admin Settings → Batches when available, check custom fields separately, and verify the results against the backup. Do not run two rollback methods on the same records.
 
 ## Local SQLite browser tests
 
