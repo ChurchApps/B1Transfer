@@ -1,3 +1,4 @@
+import { amountAt } from "../Giving";
 import { UploadHelper, SheetRow } from "../UploadHelper";
 import {
   ImportHelper, ImportPersonInterface, ImportHouseholdInterface
@@ -78,7 +79,7 @@ const loadGroups = (data: Record<string, SheetRow[]>, groups: ImportGroupInterfa
     getOrCreateGroup(groups, { importKey: i.toString(), serviceTimeKey: null, startDate: null, endDate: null, name: groupName } as ImportGroupInterface);
     const members = data[groupName];
     members.forEach((member: SheetRow) => {
-      const groupMember = { groupKey: i.toString(), personKey: member["Person ID"], groupId: i.toString(), personId: member["Person ID"] } as ImportGroupMemberInterface;
+      const groupMember = { groupKey: i.toString(), personKey: String(member["Person ID"] ?? ""), groupId: i.toString(), personId: member["Person ID"] } as ImportGroupMemberInterface;
       groupMembers.push(groupMember);
     });
   });
@@ -103,42 +104,45 @@ interface BreezeGivingRow { Amount?: string, Batch?: string, Date?: string, "Fun
 const loadDonations = (data: Record<string, SheetRow[]>, people: ImportPersonInterface[], batches: ImportDonationBatchInterface[], funds: ImportFundInterface[], donations: ImportDonationInterface[], fundDonations: ImportFundDonationInterface[]) => {
   for (let i = 0; i < data["Total Contributions"].length; i++) {
     const d = data["Total Contributions"][i] as BreezeGivingRow;
-    if (d.Amount !== undefined) {
-      const batch = ImportHelper.getOrCreateBatch(batches, d.Batch, new Date(d.Date));
-      const fund = ImportHelper.getOrCreateFund(funds, d["Fund(s)"]);
-      const donation = { importKey: (donations.length + 1).toString(), batchKey: batch.importKey, personKey: d["Person ID"], personId: d["Person ID"], donationDate: new Date(d.Date).toISOString(), amount: Number.parseFloat(d.Amount), method: d["Method ID"], notes: d.Note ?? "", fund: fund, fundKey: fund.importKey } as ImportDonationInterface;
-      donation.person = people.find(p => p.importKey === donation.personKey);
-      const fundDonation = { donationKey: donation.importKey, fundKey: fund.importKey, amount: Number.parseFloat(d.Amount) } as ImportFundDonationInterface;
-      donations.push(donation);
-      fundDonations.push(fundDonation);
-    }
+    if (d.Amount === undefined) throw new Error("Missing giving amount at data row " + (i + 1));
+    const batch = ImportHelper.getOrCreateBatch(batches, d.Batch, new Date(d.Date));
+    const fund = ImportHelper.getOrCreateFund(funds, d["Fund(s)"]);
+    const donation = { importKey: (donations.length + 1).toString(), batchKey: batch.importKey, personKey: String(d["Person ID"] ?? ""), personId: d["Person ID"], donationDate: new Date(d.Date).toISOString(), amount: amountAt(d.Amount, i), method: d["Method ID"], notes: d.Note ?? "", fund: fund, fundKey: fund.importKey } as ImportDonationInterface;
+    donation.person = people.find(p => p.importKey === donation.personKey);
+    const fundDonation = { donationKey: donation.importKey, fundKey: fund.importKey, amount: amountAt(d.Amount, i) } as ImportFundDonationInterface;
+    donations.push(donation);
+    fundDonations.push(fundDonation);
   }
 };
 
 const assignHousehold = (households: ImportHouseholdInterface[], person: ImportPersonInterface) => {
-  const householdName: string = person.name.last ?? "";
-  if (households.length === 0 || households[households.length - 1].name !== householdName) {
-    households.push({ name: householdName, importKey: (households.length + 1).toString() } as ImportHouseholdInterface);
-  }
-  person.householdKey = households[households.length - 1].importKey;
+  const key = person.householdId ? "family-" + person.householdId : "single-" + person.importKey;
+  if (!households.some(h => h.importKey === key)) households.push({ name: person.name.last || "Unknown", importKey: key });
+  person.householdKey = key;
+  delete person.householdId;
 };
 
 const loadPeople = (data: Record<string, SheetRow[]>, people: ImportPersonInterface[], households: ImportHouseholdInterface[]) => {
   const xlssheets = Object.keys(data);
+  for (const rows of Object.values(data)) {
+    for (const row of rows) {
+      for (const key of Object.keys(row)) row[key] = String(row[key] ?? "");
+    }
+  }
   xlssheets.forEach(sheet => {
     for (let i = 0; i < data[sheet].length; i++) {
-      if (data[sheet][i]["Last Name"] !== undefined) {
+      if (data[sheet][i]["Last Name"] !== undefined || data[sheet][i]["First Name"] !== undefined) {
         const p = {
-          importKey: data[sheet][i]["Breeze ID"] ?? "",
+          importKey: String(data[sheet][i]["Breeze ID"] ?? ""),
           name: { first: data[sheet][i]["First Name"] ?? "", middle: data[sheet][i]["Middle Name"] ?? "", last: data[sheet][i]["Last Name"] ?? "", nick: data[sheet][i]["Nickname"] ?? "", display: `${data[sheet][i]["First Name"] ?? ""} ${data[sheet][i]["Last Name"] ?? ""}` } as NameInterface,
           contactInfo: { address1: data[sheet][i]["Street Address"] ?? "", address2: "", city: data[sheet][i]["City"] ?? "", state: data[sheet][i]["State"] ?? "", zip: data[sheet][i]["Zip"] ?? "", homePhone: data[sheet][i]["Home"] ?? "", mobilePhone: data[sheet][i]["Mobile"] ?? "", workPhone: data[sheet][i]["Work"] ?? "", email: data[sheet][i]["Email"] ?? "" } as ContactInfoInterface,
           membershipStatus: data[sheet][i]["Status"] ?? "",
           gender: data[sheet][i]["Gender"] ?? "",
           birthDate: data[sheet][i]["Birthdate"] ?? "",
           maritalStatus: data[sheet][i]["Marital Status"] ?? "",
-          householdId: data[sheet][i]["Family"] ?? "",
+          householdId: data[sheet][i]["Family ID"] ?? "",
           householdRole: data[sheet][i]["Family Role"] ?? "",
-          userId: data[sheet][i]["Breeze ID"] ?? ""
+          userId: String(data[sheet][i]["Breeze ID"] ?? "")
         } as ImportPersonInterface;
 
         assignHousehold(households, p);

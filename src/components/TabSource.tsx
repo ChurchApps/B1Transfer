@@ -17,17 +17,26 @@ import { FieldMappingUI } from "./FieldMapping";
 import { FormatSelector, FormatOption } from "./FormatSelector";
 import Papa from "papaparse";
 
+const guides: Record<string, string> = {
+  [DataSourceType.B1_ZIP]: "Use a B1 export ZIP. Keep CSV filenames and the photos folder intact. Review every category before restoring.",
+  [DataSourceType.BREEZE_ZIP]: "Export people to Excel. Include tags and giving workbooks if needed. Keep people, tags and giving in their respective filenames and zip the workbooks together.",
+  [DataSourceType.PLANNING_CENTER_ZIP]: "Export a People list as CSV. Include Person ID, First Name, Last Name, Household ID and Household Name. Missing household IDs create separate families. Only people and households are read.",
+  [DataSourceType.TITHELY_CSV]: "Upload a ZIP with people.csv, giving.csv and optional groups.csv, or choose a people or giving CSV. For combined data, use an Excel workbook with People, Giving and Groups sheets. Preserve person IDs.",
+  [DataSourceType.CCB_CSV]: "Combine people.csv and giving.csv in a ZIP or upload a single file. Export people with Individual ID and Family ID, or gifts with amount, transaction date and fund. Donors must resolve before writing to B1.",
+  [DataSourceType.CUSTOM_CSV]: "Use a header row and one person per row. Export Google Sheets as CSV or supply an Excel workbook. Only the first sheet is read. Map columns and check skipped fields before continuing."
+};
+
 const primaryFormats: FormatOption[] = [
   { value: DataSourceType.B1_DB, label: "B1 Database", description: "Read directly from your hosted B1 data" },
-  { value: DataSourceType.B1_ZIP, label: "B1 Import Zip", description: "B1's native backup format" },
+  { value: DataSourceType.B1_ZIP, label: "B1 Import Zip", description: "Restore a B1 transfer archive" },
   { value: DataSourceType.CUSTOM_CSV, label: "Custom CSV / Excel", description: "Map your own spreadsheet columns" }
 ];
 
 const otherFormats: FormatOption[] = [
-  { value: DataSourceType.BREEZE_ZIP, label: "Breeze Import Zip", description: "Breeze ChMS export file" },
-  { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: "Planning Center export file" },
-  { value: DataSourceType.TITHELY_CSV, label: "Tithe.ly CSV", description: "Tithe.ly donations export" },
-  { value: DataSourceType.CCB_CSV, label: "CCB / Pushpay CSV", description: "CCB or Pushpay export file" }
+  { value: DataSourceType.BREEZE_ZIP, label: "Breeze Import Zip", description: "People, tags and giving workbooks" },
+  { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: "People and households · CSV or ZIP" },
+  { value: DataSourceType.TITHELY_CSV, label: "Tithe.ly CSV", description: "People, groups and giving · CSV, Excel or ZIP" },
+  { value: DataSourceType.CCB_CSV, label: "CCB / Pushpay CSV", description: "People and giving · CSV or ZIP" }
 ];
 
 const sourceFormats: FormatOption[] = [...primaryFormats, ...otherFormats];
@@ -95,6 +104,7 @@ export const TabSource = (props: Props) => {
         } else {
           const text = await file.text();
           const parsed = Papa.parse<CsvRow>(text, { header: true, skipEmptyLines: true });
+          if (parsed.errors.length) throw new Error("CSV columns do not match the header. Check data row " + ((parsed.errors[0].row ?? 0) + 1));
           data = parsed.data;
         }
         if (!data || data.length === 0) {
@@ -201,6 +211,8 @@ export const TabSource = (props: Props) => {
       setLoginError(true);
       return;
     }
+    props.setImportData(null);
+    setParseError(null);
     props.setDataImportSource(e);
     if (e === DataSourceType.B1_DB) {
       props.setActiveTab("step2");
@@ -221,13 +233,39 @@ export const TabSource = (props: Props) => {
 
   return (
     <Box>
-      <Typography variant="h2" sx={{ mb: 0.5 }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 2 }}>
+        <Box>
+          <Typography variant="h2" sx={{ mb: 0.5 }}>
         Choose a data source
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Where is the data you want to import or convert?
-      </Typography>
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 0 }}>
+        Choose a format or let B1 identify your file.
+          </Typography>
 
+        </Box>
+        {!props.dataImportSource && (
+          <Box sx={{ maxWidth: "100%" }}>
+            <Button variant="contained" component="label" startIcon={<CloudUpload />} disabled={detecting}>
+              {detecting ? "Checking file…" : "Detect format from file"}
+              <input hidden type="file" accept=".zip,.csv,.xlsx,.xls" onChange={event => {
+                const file = event.target.files?.[0];
+                if (file) void suggestFormat(file);
+                event.target.value = "";
+              }} />
+            </Button>
+            {suggestion && (
+              <Alert severity="info" sx={{ mt: 2 }}>
+              Suggested format for {suggestion.file.name} is {sourceFormats.find(option => option.value === suggestion.source)?.label}.
+                <Button onClick={() => {
+                  handleImportSelection(suggestion.source);
+                  void processFile(suggestion.file, suggestion.source);
+                }}>Use suggested format</Button>
+              </Alert>
+            )}
+          </Box>
+        )}
+
+      </Box>
       {loginError && (
         <Alert severity="error" sx={{ mb: 2, maxWidth: 500 }}>
           You must be logged in to use B1 Database as a source. Please{" "}
@@ -244,40 +282,17 @@ export const TabSource = (props: Props) => {
         </Alert>
       )}
 
-      {!props.dataImportSource && (
-        <Box sx={{ mb: 3 }}>
-          <Button variant="outlined" component="label" disabled={detecting}>
-            {detecting ? "Checking file…" : "Detect format from file"}
-            <input hidden type="file" accept=".zip,.csv,.xlsx,.xls" onChange={event => {
-              const file = event.target.files?.[0];
-              if (file) void suggestFormat(file);
-              event.target.value = "";
-            }} />
-          </Button>
-          {suggestion && (
-            <Alert severity="info" sx={{ mt: 2 }}>
-              Suggested format for {suggestion.file.name} is {sourceFormats.find(option => option.value === suggestion.source)?.label}.
-              <Button onClick={() => {
-                handleImportSelection(suggestion.source);
-                void processFile(suggestion.file, suggestion.source);
-              }}>Use suggested format</Button>
-            </Alert>
-          )}
-        </Box>
-      )}
-
       <FormatSelector options={primaryFormats} value={props.dataImportSource} onSelect={handleImportSelection} />
 
       <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5, mt: 1 }}>
-        Other Platforms
+        Other platforms
       </Typography>
       <FormatSelector options={otherFormats} value={props.dataImportSource} onSelect={handleImportSelection} />
 
-      {props.dataImportSource === DataSourceType.CUSTOM_CSV && (
-        <Alert severity="info" sx={{ mb: 2, maxWidth: 500 }}>
-          Upload any CSV or Excel file containing people data. You'll be able to map your columns to B1 fields in the next step.
-        </Alert>
-      )}
+      {props.dataImportSource && inputIsFile && <Alert severity="info" sx={{ my: 2 }}>{guides[props.dataImportSource]}</Alert>}
+      {!props.dataImportSource && <details><summary>Moving from another system?</summary>
+        <Typography variant="body2">For ChurchTrac, Elvanto, FellowshipOne, Rock RMS, Servant Keeper, Realm, ACS, Shelby, Church Windows or PowerChurch, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers.</Typography>
+      </details>}
 
       {(props.dataImportSource && inputIsFile && props.importData == null && !showMapping) && (
         <Box sx={{ mt: 2 }}>
@@ -291,6 +306,7 @@ export const TabSource = (props: Props) => {
               const file = e.dataTransfer.files?.[0];
               if (file) processFile(file);
             }}
+            role="button" tabIndex={0} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleSelectFile(); } }}
             onClick={handleSelectFile}
             sx={{
               border: "2px dashed",
@@ -302,7 +318,7 @@ export const TabSource = (props: Props) => {
               bgcolor: isDragging ? "action.hover" : "background.default",
               transition: "all 0.2s ease",
               "&:hover": { borderColor: "primary.main", bgcolor: "action.hover" },
-              maxWidth: 500
+              width: "100%"
             }}
           >
             <CloudUpload sx={{ fontSize: 48, color: isDragging ? "primary.main" : "text.secondary", mb: 1 }} />

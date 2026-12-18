@@ -69,3 +69,13 @@ img {
   display: inline-block;
   vertical-align: middle;
 }
+summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #12539f;
+  font-weight: 600;
+}
+summary:focus-visible, [role=button]:focus-visible {
+  outline: 2px solid #155eef;
+  outline-offset: 3px;
+}

@@ -1,5 +1,3 @@
-import { Alert, Box } from "@mui/material";
-import { comparePeople, reviewLinks } from "../helpers/MigrationReview";
 import type { ReactElement } from "react";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { ImportDataInterface } from "../helpers/ImportHelper";
@@ -16,9 +14,6 @@ export const FinalCountPreview = (props: Props) => {
     const capitalisedString = spacedString.charAt(0).toUpperCase() + spacedString.slice(1);
     return capitalisedString;
   };
-
-  const matches = comparePeople(props.importData.people, props.b1Data.people);
-  const warnings = reviewLinks(props.importData);
 
   const getRows = () => {
     const rows: ReactElement[] = [];
@@ -58,22 +53,7 @@ export const FinalCountPreview = (props: Props) => {
 
   return (
     <DisplayBox headerIcon="" headerText="Final Count">
-      <Box sx={{ mb: 2 }}>
-        {warnings.length > 0 && <Alert severity="warning" sx={{ mb: 1 }}>
-          <strong>Check these links before importing</strong>
-          <ul>{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
-          Restore omitted categories or correct the source file to avoid losing relationships.
-        </Alert>}
-        {matches.length > 0 && <Alert severity="warning" sx={{ mb: 1 }}>
-          <strong>{matches.length} incoming people share contact details with existing records.</strong> Shared contact details can also indicate family members. This import creates new people without merging records.
-          <details>
-            <summary>Review possible duplicates</summary>
-            <ol>{matches.slice(0, 100).map(match => <li key={match.number} value={match.number}>{match.name} ({match.reason})</li>)}</ol>
-            {matches.length > 100 && "Only the first 100 matches are shown."}
-          </details>
-        </Alert>}
-        Counts are estimates based on the categories you selected.
-      </Box>
+      Estimated additions after exclusions and linking
       {getTable()}
     </DisplayBox>
   );

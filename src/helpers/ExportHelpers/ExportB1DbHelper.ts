@@ -17,7 +17,12 @@ const BATCH_SIZE = 1000;
 // The Api upserts custom field values one row at a time, so keep these requests smaller.
 const PERSON_FIELD_BATCH_SIZE = 200;
 
-export interface UndoEntry { endpoint: string; apiName: ApiListType; id: string }
+export interface UndoEntry {
+  endpoint: string;
+  apiName: ApiListType;
+  id: string;
+  profile?: { before: ImportPersonInterface, after: ImportPersonInterface };
+}
 
 // Endpoints the Api's audit registry marks batch-capable. Only these accept X-Batch-Id;
 // any other route 400s when the header is present, so the batch header is scoped to just these.
@@ -89,7 +94,10 @@ const postInBatches = async <T extends { id?: string }>(
 
 interface ImportResult { undoLog: UndoEntry[]; batchId?: string }
 
-const runDatabaseImport = async (exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string, checkpoint?: () => Promise<void>): Promise<ImportResult> => {
+const runDatabaseImport = async (
+  exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string, checkpoint?: () => Promise<void>,
+  linked = new Map<string, ImportPersonInterface>(), updates: ImportPersonInterface[] = []
+): Promise<ImportResult> => {
 
   undoLog = [];
 
@@ -118,6 +126,7 @@ const runDatabaseImport = async (exportData: ImportDataInterface, updateProgress
   try {
     const campusResult = await exportCampuses(exportData, runImport);
     const tmpPeople = await exportPeople(exportData, campusResult.campuses, runImport, updateProgress);
+    for (const [importKey, person] of linked) tmpPeople.push({ ...person, importKey });
     const fieldIds = await exportPersonFieldValues(exportData, tmpPeople, runImport, updateProgress);
     await exportHouseholdPickups(exportData, tmpPeople, runImport);
     const tmpGroups = await exportGroups(exportData, tmpPeople, campusResult.campuses, campusResult.serviceTimes, runImport, updateProgress);
@@ -134,6 +143,22 @@ const runDatabaseImport = async (exportData: ImportDataInterface, updateProgress
       serviceTime: idMap(campusResult.serviceTimes),
       list: new Map()
     }, runImport);
+    if (updates.length) {
+      // Existing people must never enter the create batch or the deletion log.
+      activeBatchId = undefined;
+      await runImport("Merge blank fields", async () => {
+        for (const update of updates) {
+          const original = [...linked.values()].find(p => p.id === update.id);
+          const current = await ApiHelper.get("/people/" + encodeURIComponent(update.id), "MembershipApi");
+          if (!original || current?.id !== update.id || JSON.stringify(current.contactInfo) !== JSON.stringify(original.contactInfo) || current.birthDate !== original.birthDate) {
+            throw new Error("A profile changed since review. Check existing records before retrying.");
+          }
+          const saved = await ApiHelper.post("/people", [{ ...current, contactInfo: update.contactInfo, birthDate: update.birthDate }], "MembershipApi");
+          if (saved?.[0]?.id !== update.id) throw new Error("Profile update could not be confirmed.");
+          undoLog.push({ endpoint: "/people", id: update.id, apiName: "MembershipApi", profile: { before: original, after: saved[0] } });
+        }
+      });
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Import interrupted.";
     const batchInfo = batchId ? ` Check batch ${batchId} in B1Admin Settings before retrying.` : " Check the imported records before retrying.";
@@ -170,7 +195,25 @@ export const undoB1DbImport = async (log: UndoEntry[], onProgress?: (done: numbe
   for (let i = log.length - 1; i >= 0; i--) {
     const { endpoint, apiName, id } = log[i];
     try {
-      await ApiHelper.delete(`${endpoint}/${id}`, apiName);
+      const profile = log[i].profile;
+      const path = endpoint + "/" + encodeURIComponent(id);
+      if (profile) {
+        const current: ImportPersonInterface = await ApiHelper.get(path, apiName);
+        if (current?.id !== id) throw new Error("Profile could not be confirmed");
+        const { before, after } = profile;
+        const restored = { ...current, contactInfo: { ...current.contactInfo } };
+        for (const field of ["email", "mobilePhone", "homePhone", "workPhone"] as const) {
+          if (before.contactInfo?.[field] === after.contactInfo?.[field]) continue;
+          if (current.contactInfo?.[field] !== after.contactInfo?.[field]) throw new Error("Merged contact changed");
+          restored.contactInfo[field] = before.contactInfo?.[field] || "";
+        }
+        if (before.birthDate !== after.birthDate) {
+          if (current.birthDate !== after.birthDate) throw new Error("Merged birthday changed");
+          restored.birthDate = before.birthDate || null;
+        }
+        const saved = await ApiHelper.post(endpoint, [restored], apiName);
+        if (saved?.[0]?.id !== id) throw new Error("Restoration could not be confirmed");
+      } else await ApiHelper.delete(path, apiName);
     } catch (e) {
       failed.push(log[i]);
       console.error("Undo delete failed", endpoint, id, e);
@@ -252,9 +295,6 @@ const exportPeople = async (exportData: ImportDataInterface, tmpCampuses: Import
     }
   }, true);
 
-  await runImport("Photos", async () => {
-  });
-
   return tmpPeople;
 };
 
@@ -281,7 +321,9 @@ const exportPersonFieldValues = async (
       const have = new Set(fields.map(f => (f.name || "").trim().toLowerCase()));
       const missing = definitions.filter(d => d.name && !have.has(d.name.trim().toLowerCase()));
       if (missing.length > 0) {
-        await ApiHelper.post("/personfields", missing.map(d => ({ name: d.name, fieldType: d.fieldType, choices: d.choices ?? null, sort: d.sort })), "MembershipApi");
+        const created = await ApiHelper.post("/personfields", missing.map(d => ({ name: d.name, fieldType: d.fieldType, choices: d.choices ?? null, sort: d.sort })), "MembershipApi");
+        if (!Array.isArray(created) || created.length !== missing.length || created.some(f => !f?.id || fields.some(existing => existing.id === f.id))) throw new Error("Could not confirm new custom fields.");
+        for (const field of created) undoLog.push({ endpoint: "/personfields", apiName: "MembershipApi", id: field.id });
         fields = (await ApiHelper.get("/personfields", "MembershipApi")) || [];
       }
     }

@@ -74,7 +74,7 @@ const exportDonations = async (importData: ImportDataInterface, runImport: (keyN
   await runImport("Donations", async () => {
     for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
       const row: Record<string, string> = {
-        date: batch?.batchDate ? batch.batchDate.toString() : (donation.donationDate ? donation.donationDate.toString() : ""),
+        date: String(donation.donationDate || batch?.batchDate || ""),
         amount: (fundAmount ?? donation.amount)?.toString() ?? "",
         fund_name: fund?.name ?? "",
         payment_method: donation.method ?? "",

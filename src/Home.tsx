@@ -1,8 +1,10 @@
+import { recordTransfer } from "./helpers/History";
+import { TransferHistory } from "./components/TransferHistory";
 import { ImportGate } from "./helpers/ImportGate";
 import { Snapshot } from "./helpers/MigrationReview";
 import { Reconciliation } from "./components/Reconciliation";
 import { useEffect, useRef, useState } from "react";
-import { Box, Typography, Button, Card, CardContent, Stack, Stepper, Step, StepButton } from "@mui/material";
+import { Alert, Box, Typography, Button, Card, CardContent, Stack, Stepper, Step, StepButton } from "@mui/material";
 import "react-activity/dist/Dots.css";
 import "react-activity/dist/Windmill.css";
 import { Footer, Header } from "./components";
@@ -28,7 +30,7 @@ const STEPS = [
   { key: "step1", label: "Source" },
   { key: "step2", label: "Preview" },
   { key: "step3", label: "Destination" },
-  { key: "step4", label: "Run" }
+  { key: "step4", label: "Transfer" }
 ];
 
 export const Home = () => {
@@ -68,6 +70,7 @@ export const Home = () => {
     try {
       const failed = await undoB1DbImport(undoLog, onProgress);
       setUndoLog(failed);
+      recordTransfer(dataImportSource, dataExportSource, failed.length ? "Undo incomplete" : "Tracked changes undone");
       return failed.length;
     } finally {
       setUndoing(false);
@@ -101,22 +104,23 @@ export const Home = () => {
   return (
     <>
       <Header />
+      {import.meta.env.VITE_REHEARSAL === "1" && <Alert severity="warning">Disposable SQLite rehearsal · Use synthetic data only. Sign in with demo@b1.church and password “password”. <Button href="http://127.0.0.1:19108/login" target="_blank" rel="noopener">Open test B1Admin</Button></Alert>}
       <Box sx={{ minHeight: "calc(100vh - 200px)" }}>
         <Box sx={{ pt: { xs: 2, md: 3, lg: 4 }, pb: 4, px: { xs: 2, md: 3 }, maxWidth: 1100, mx: "auto" }}>
           <Stack id="page-header" component="header" direction={{ xs: "column", md: "row" }} spacing={2} justifyContent="space-between" alignItems="flex-start" sx={{ mb: 4 }}>
             <Box>
-              <Typography id="page-header-title" variant="h1">Import / Export Tool</Typography>
+              <Typography id="page-header-title" variant="h1">Transfer data</Typography>
               <Typography color="text.secondary" sx={{ mt: 1 }}>
-                Back up your B1 data, move it to another system, or load existing data into B1 for the first time.
+                Import church records, convert files or export a copy of your B1 data.
               </Typography>
             </Box>
             <Button variant="outlined" href={import.meta.env.VITE_API_BASE_URL === undefined ? "https://b1.church/" : import.meta.env.VITE_B1_ROOT || "/"} sx={{ flexShrink: 0 }}>Go to B1</Button>
           </Stack>
 
-          <Stepper nonLinear alternativeLabel activeStep={activeIndex} sx={{ mb: 4 }}>
+          <Stepper nonLinear alternativeLabel activeStep={activeIndex} sx={{ mb: 3, "& .MuiStepLabel-label": { mt: "8px !important", fontSize: { xs: 12, sm: 14 } }, "& .MuiStep-root": { px: 0 } }}>
             {STEPS.map((s, i) => (
               <Step key={s.key} completed={i < activeIndex}>
-                <StepButton color="inherit" disabled={i >= activeIndex || activeTab === "step4"} onClick={() => setActiveTab(s.key)}>
+                <StepButton color="inherit" disabled={i >= activeIndex || activeTab === "step4"} onClick={() => { if (!isLoadingSourceData) { if (i === 0) handleStartOver(); else { setDataExportSource(null); setShowFinalCount(false); setActiveTab(s.key); } } }}>
                   {s.label}
                 </StepButton>
               </Step>
@@ -131,7 +135,7 @@ export const Home = () => {
                     parseError={sourceError} setParseError={setSourceError} />
                 )}
                 {activeTab === "step2" && (
-                  <TabPreview importData={importData} isLoadingSourceData={isLoadingSourceData} setActiveTab={setActiveTab} dataImportSource={dataImportSource} />
+                  <TabPreview setImportData={setImportData} importData={importData} isLoadingSourceData={isLoadingSourceData} setActiveTab={setActiveTab} dataImportSource={dataImportSource} />
                 )}
                 {activeTab === "step3" && (
                   <TabDestination
@@ -163,7 +167,8 @@ export const Home = () => {
                   </Box>
                 )}
                 {activeTab === "step4" && (
-                  <TabRun dataExportSource={dataExportSource} isExporting={isExporting} exportError={exportError} status={status} undoCount={undoLog.length} onUndo={handleUndo} batchId={batchId} />
+                  <TabRun dataExportSource={dataExportSource} isExporting={isExporting} exportError={exportError} status={status} undoCount={undoLog.length}
+                    mergeCount={undoLog.filter(entry => entry.profile).length} onUndo={handleUndo} batchId={batchId} />
                 )}
                 {activeTab === "step4" && snapshot && !isExporting && !undoing && (
                   <Reconciliation snapshot={snapshot} batchId={batchId} />
@@ -172,6 +177,7 @@ export const Home = () => {
             </CardContent>
           </Card>
 
+          {activeTab === "step1" && <TransferHistory />}
           {importData && (
             <Box sx={{ mt: 3, display: "flex", justifyContent: "center" }}>
               <Button disabled={isExporting || undoing} onClick={handleStartOver} variant="outlined" color="error">

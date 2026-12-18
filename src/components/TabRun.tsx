@@ -9,6 +9,7 @@ interface Props {
   exportError?: string | null;
   status: Record<string, string>;
   undoCount?: number;
+  mergeCount?: number;
   onUndo?: (onProgress?: (done: number, total: number) => void) => Promise<number>;
   batchId?: string;
 }
@@ -81,49 +82,7 @@ export const TabRun = (props: Props) => {
     );
   };
 
-  const steps = useMemo(() => {
-    if (!props.isExporting) return Object.keys(props.status);
-    if (props.dataExportSource === DataSourceType.B1_DB) {
-      return [
-        "Campuses/Services/Times",
-        "Households",
-        "People",
-        "Custom Fields",
-        "Household Pickup Contacts",
-        "Photos",
-        "Groups",
-        "Group Service Times",
-        "Group Members",
-        "Attendance",
-        "Funds",
-        "Donation Batches",
-        "Donations",
-        "Forms",
-        "Questions",
-        "Answers",
-        "Form Submissions",
-        "Lists"
-      ];
-    }
-    return [
-      "Campuses/Services/Times",
-      "People",
-      "Photos",
-      "Groups",
-      "Group Members",
-      "Donations",
-      "Attendance",
-      "Forms",
-      "Questions",
-      "Answers",
-      "Form Submissions",
-      "Custom Field Definitions",
-      "Custom Field Values",
-      "Household Pickup Contacts",
-      "Lists",
-      "Compressing"
-    ];
-  }, [props.dataExportSource, props.isExporting, props.status]);
+  const steps = useMemo(() => Object.keys(props.status), [props.status]);
 
   const { completedCount, errorCount, isAllDone } = useMemo(() => {
     let completed = 0;
@@ -138,7 +97,7 @@ export const TabRun = (props: Props) => {
 
   const progressPercent = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
   // A fatal error can abort before any step is marked "error", so errorCount alone can be 0 on a failed run.
-  const hasError = errorCount > 0 || !!props.exportError;
+  const hasError = errorCount > 0 || !!props.exportError || Object.values(props.status).some(s => s.includes("skipped:"));
   // Writing into the B1 database is an import from the user's point of view.
   const verb = props.dataExportSource === DataSourceType.B1_DB ? "Import" : "Export";
 
@@ -206,7 +165,7 @@ export const TabRun = (props: Props) => {
               )}
               {props.dataExportSource === DataSourceType.B1_DB && !hasError && (
                 <Typography variant="body2" color="text.secondary">
-                  All data has been successfully imported into your B1 database.
+                  Writes finished. Check counts, relationships and giving before relying on these records.
                 </Typography>
               )}
 
@@ -222,14 +181,14 @@ export const TabRun = (props: Props) => {
                     Undo Import
                   </Button>
                   <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
-                    Deletes {props.undoCount} tracked records. Verify any custom fields separately.
+                    Deletes {props.undoCount - (props.mergeCount || 0)} tracked creates and restores {props.mergeCount || 0} profiles. Verify custom fields separately.
                   </Typography>
                 </Box>
               )}
 
               {undoFailures > 0 && (
                 <Alert severity="warning" sx={{ mt: 3 }}>
-                  B1 could not confirm deletion of {undoFailures} records. Retry Undo Import to check only these records.
+                  B1 could not confirm undo for {undoFailures} records. Retry Undo Import to check only these records.
                 </Alert>
               )}
               {undoState === "running" && (
@@ -252,12 +211,12 @@ export const TabRun = (props: Props) => {
           <DialogTitle>Undo this import?</DialogTitle>
           <DialogContent>
             <DialogContentText>
-              This permanently deletes {props.undoCount} tracked records. Continue only if they have not been edited or rolled back in B1Admin.
+              This deletes {props.undoCount - (props.mergeCount || 0)} created records and restores {props.mergeCount || 0} merged profiles. Continue only if they have not been edited or rolled back in B1Admin.
             </DialogContentText>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setConfirmUndo(false)}>Cancel</Button>
-            <Button onClick={runUndo} color="error" variant="contained">Delete records</Button>
+            <Button onClick={runUndo} color="error" variant="contained">{props.mergeCount ? "Undo changes" : "Delete records"}</Button>
           </DialogActions>
         </Dialog>
       </>

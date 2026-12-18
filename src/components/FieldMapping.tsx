@@ -10,9 +10,18 @@ interface Props {
 }
 
 const autoDetectMapping = (column: string): string => {
-  const col = column.toLowerCase().trim();
+  const col = column.toLowerCase().trim().replace(/[_-]+/g, " ");
   const map: Record<string, string> = {
     "first name": "name.first",
+    "given name": "name.first",
+    "surname": "name.last",
+    "familyname": "name.last",
+    "preferred name": "name.nick",
+    "cellphone": "contactInfo.mobilePhone",
+    "mobilephone": "contactInfo.mobilePhone",
+    "emailaddress": "contactInfo.email",
+    "primary email": "contactInfo.email",
+    "e mail": "contactInfo.email",
     "firstname": "name.first",
     "first": "name.first",
     "last name": "name.last",
@@ -112,6 +121,8 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
   };
 
   const mappedCount = mappings.filter(m => m.targetField !== "").length;
+  const targets = mappings.map(m => m.targetField).filter(key => key && key !== "formAnswer" && key !== "personField");
+  const conflict = targets.length !== new Set(targets).size;
   const hasName = mappings.some(m => m.targetField === "name.first" || m.targetField === "name.last");
   const hasFormAnswers = mappings.some(m => m.targetField === "formAnswer");
   const formNameValid = !hasFormAnswers || formName.trim().length > 0;
@@ -127,6 +138,8 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
         Map each column from your file to the corresponding B1 field. We auto-detected {mappedCount} mappings — review and adjust as needed.
       </Typography>
 
+      {conflict && <Alert severity="error">Multiple columns map to the same field. Choose one to keep.</Alert>}
+      {mappedCount < mappings.length && <Alert severity="info" sx={{ mb: 2 }}>Skipped columns · {mappings.filter(m => !m.targetField).map(m => m.sourceColumn).join(", ")}</Alert>}
       {!hasName && mappings.length > 0 && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           Please map at least a First Name or Last Name field to proceed.
@@ -212,7 +225,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
 
       <Button
         variant="contained"
-        disabled={!hasName || !formNameValid || !personFieldsValid}
+        disabled={conflict || !hasName || !formNameValid || !personFieldsValid}
         onClick={() => onConfirm(mappings, formName.trim())}
         sx={{ textTransform: "none", borderRadius: 2, fontWeight: 600, px: 4 }}
       >

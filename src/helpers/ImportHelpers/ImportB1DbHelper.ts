@@ -75,6 +75,7 @@ const getB1Data = async (): Promise<ImportDataInterface> => {
     const householdNames = new Map<string, string>(householdRows.map(h => [h.id, h.name]));
     const seen = new Set<string>();
     people.forEach((p) => {
+      p.previousImportKey = p.importKey;
       p.importKey = p.id;
       p.photo = PersonHelper.getPhotoUrl(p);
       p.householdKey = p.householdId;

@@ -7,39 +7,9 @@ const generatePlanningCenterZip = async (importData: ImportDataInterface, update
 
   const runImport = (keyName: string, code: () => void) => runStep(keyName, updateProgress, code);
 
-  await exportCampuses(importData, runImport);
-
   files.push({ name: "people.csv", contents: await exportPeople(importData, runImport) });
 
-  await exportPhotos(files, runImport);
-
-  await exportGroups(importData, runImport);
-
-  await exportGroupMembers(importData, runImport);
-
-  await exportDonations(importData, runImport);
-
-  await exportAttendance(importData, runImport);
-
-  await exportForms(importData, runImport);
-
-  await exportQuestions(importData, runImport);
-
-  await exportFormSubmissions(importData, runImport);
-
-  await exportAnswers(importData, runImport);
-
   await runStep("Compressing", updateProgress, () => compressZip(files, "PlanningCenterExport.zip"));
-};
-
-const exportCampuses = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Campuses/Services/Times", async () => {
-  });
-};
-
-const exportGroupMembers = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Group Members", async () => {
-  });
 };
 
 const exportPeople = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
@@ -115,57 +85,6 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
     });
   });
   return Papa.unparse(data);
-};
-
-const exportGroups = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-
-  await runImport("Groups", async () => {
-
-  });
-  await runImport("Group Service Times", async () => {
-  });
-};
-
-const exportDonations = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-
-  await runImport("Funds", async () => {
-  });
-
-  await runImport("Donation Batches", async () => {
-  });
-
-  await runImport("Donations", async () => {
-  });
-
-  await runImport("Donation Funds", async () => {
-  });
-};
-
-const exportAttendance = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Attendance", async () => {
-  });
-};
-
-const exportForms = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Forms", async () => {
-  });
-};
-const exportQuestions = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Questions", async () => {
-  });
-};
-const exportAnswers = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Answers", async () => {
-  });
-};
-const exportFormSubmissions = async (_importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Form Submissions", async () => {
-  });
-};
-
-const exportPhotos = async (_files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Photos", async () => {
-  });
 };
 
 export default generatePlanningCenterZip;

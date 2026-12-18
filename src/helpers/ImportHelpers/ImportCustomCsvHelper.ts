@@ -81,7 +81,7 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
       }
     }
 
-    if (!person.name.last && !person.name.first) continue;
+    if (!person.name.last && !person.name.first) throw new Error("Missing name at data row " + (i + 1));
 
     if (!person.name.display) {
       person.name.display = `${person.name.first} ${person.name.last}`.trim();
@@ -104,7 +104,7 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
       if (!groupMap.has(groupName)) {
         const gKey = (groups.length + 1).toString();
         groupMap.set(groupName, gKey);
-        groups.push({ importKey: gKey, name: groupName, id: gKey, trackAttendance: false, parentPickup: false });
+        groups.push({ importKey: gKey, name: groupName, trackAttendance: false, parentPickup: false });
       }
       groupMembers.push({ groupKey: groupMap.get(groupName), personKey: person.importKey, groupId: groupMap.get(groupName), personId: person.importKey });
     }
