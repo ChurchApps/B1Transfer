@@ -461,3 +461,27 @@ test("a legacy submission after an orphan keeps its original row number", async 
   const data = await formZip(",f,,person\n,f,b,person", "q,1,Private\nq,2,BenAnswer");
   assert.equal(data.formSubmissions.find(fs => fs.personKey === "b")?.importKey, "2");
 });
+
+test("a B1 zip lists each skipped person and membership row without its contents", async () => {
+  const zip = new JSZip();
+  zip.file("people.csv", "importKey,firstName,lastName\n1,Ada,Example\n2,SingleName,\n\n");
+  zip.file("groups.csv", "importKey,name\n10,Example\n");
+  zip.file("groupmembers.csv", "groupKey,personKey,leader\n10,1,true\n10,2,false\n99,1,false\n,1,true\n\n");
+  const result = await readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
+  assert.equal(result.people.length, 1);
+  assert.equal(result.groupMembers.length, 1);
+  assert.deepEqual(result.notices, [
+    "Skipped people.csv row 3 without a last name",
+    "Skipped groupmembers.csv row 3 with a missing person or group",
+    "Skipped groupmembers.csv row 4 with a missing person or group",
+    "Skipped groupmembers.csv row 5 with a missing person or group"
+  ]);
+});
+
+test("blank lines in a B1 zip are not reported as skipped", async () => {
+  const zip = new JSZip();
+  zip.file("people.csv", "importKey,firstName,lastName\n1,Ada,Example\n,,\n\n");
+  zip.file("groupmembers.csv", "groupKey,personKey,leader\n,,\n\n");
+  const result = await readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
+  assert.deepEqual(result.notices, []);
+});
