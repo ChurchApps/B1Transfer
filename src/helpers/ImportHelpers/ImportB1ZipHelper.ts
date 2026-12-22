@@ -462,9 +462,9 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
 
   const loadGroupMembers = (data: CsvRow[]) => {
     for (let i = 0; i < data.length; i++) {
-      if (data[i].groupKey === undefined) continue;
+      if (Object.keys(data[i]).length === 0) continue;
       // Exports include memberships for people or groups that aren't in the file; skip those rows.
-      if (!ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) {
+      if (data[i].groupKey === undefined || !ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) {
         notices.push("Skipped groupmembers.csv row " + (i + 2) + " with a missing person or group");
         continue;
       }
