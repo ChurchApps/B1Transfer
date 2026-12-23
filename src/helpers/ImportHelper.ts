@@ -27,6 +27,8 @@ export interface ImportGroupInterface extends GroupInterface {
 export interface ImportGroupMemberInterface extends GroupMemberInterface { groupKey: string, personKey: string }
 
 export interface ImportPersonInterface extends PersonInterface { previousImportKey?: string, importKey: string, householdKey?: string, campusKey?: string }
+// B1 keeps this many characters of a name tag note, and the import cuts the rest.
+export const NAMETAG_NOTES_LENGTH = 20;
 export interface ImportHouseholdInterface extends HouseholdInterface { importKey: string }
 
 export interface ImportSessionInterface extends SessionInterface { importKey: string, groupKey: string, serviceTimeKey: string }
@@ -91,6 +93,8 @@ export interface ImportPersonFieldValueInterface { personKey: string, fieldName:
 
 export interface ImportDataInterface {
     notices?: string[]
+    // Source columns with data that has no place in B1.
+    ignoredColumns?: string[]
     people: ImportPersonInterface[],
     households: ImportHouseholdInterface[]
     campuses: ImportCampusInterface[]

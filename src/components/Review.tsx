@@ -3,7 +3,7 @@ import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from "@mui
 import { ArchiveOutlined, FactCheckOutlined } from "@mui/icons-material";
 import { candidates, display, preflight, subset } from "../helpers/Plan";
 import { giving } from "../helpers/Giving";
-import type { ImportDataInterface as Data } from "../helpers/ImportHelper";
+import { NAMETAG_NOTES_LENGTH, type ImportDataInterface as Data } from "../helpers/ImportHelper";
 import { UploadHelper } from "../helpers/UploadHelper";
 import { buildB1ZipFiles } from "../helpers/ExportHelpers/ExportB1ZipHelper";
 import readB1Zip from "../helpers/ImportHelpers/ImportB1ZipHelper";
@@ -21,6 +21,7 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
   const ledger = useMemo(() => giving(data), [data]);
   const duplicates = useMemo(() => candidates(data.people, data.people), [data.people]);
   const duplicateKeys = useMemo(() => new Set(duplicates.map(row => row.person.importKey)), [duplicates]);
+  const longNotes = useMemo(() => data.people.filter(p => String(p.nametagNotes || "").length > NAMETAG_NOTES_LENGTH), [data.people]);
   const [onlyMatches, setOnlyMatches] = useState(false);
   const [page, setPage] = useState(0);
   const rows = data.people.filter(p => (!onlyMatches || duplicateKeys.has(p.importKey)) && [display(p), p.contactInfo?.email, p.importKey].join(" ").toLowerCase().includes(search.toLowerCase()));
@@ -66,6 +67,15 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
       {!!duplicates.length && " " + duplicates.length + " people have possible matches in this source."}
       {[...issues, ...(data.notices || [])].slice(0, 12).map((issue, i) => <div key={i}>{issue}</div>)}
     </Alert>
+    {!!longNotes.length && <Alert severity="warning" sx={{ mt: 1 }} data-testid="long-notes">
+      {longNotes.length} name tag {longNotes.length === 1 ? "note is" : "notes are"} longer than {NAMETAG_NOTES_LENGTH} characters. B1 will cut off the end, which may hide an allergy on the label. Shorten them in the source file, or edit these people in B1 after the import.
+      <details><summary>Show what will be saved</summary>
+        {longNotes.map(p => <div key={p.importKey}>{display(p)}: “{String(p.nametagNotes).slice(0, NAMETAG_NOTES_LENGTH)}” from “{p.nametagNotes}”</div>)}
+      </details>
+    </Alert>}
+    {!!data.ignoredColumns?.length && <Alert severity="info" sx={{ mt: 1 }} data-testid="ignored-columns">
+      These columns contain data that B1 will not save: {data.ignoredColumns.join(", ")}. Keep the original file.
+    </Alert>}
     {!!data.donations.length && <details><summary>Giving summary · {Object.entries(ledger.totals).filter(([k]) => k.endsWith(" · Total")).map(([k, n]) => k.split(" · ")[0] + " " + (n / 100).toFixed(2)).join(", ")}</summary>
       {Object.entries(ledger.totals).map(([k, n]) => <div key={k}>{k} · {(n / 100).toFixed(2)}</div>)}
     </details>}
