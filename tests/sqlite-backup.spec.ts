@@ -141,8 +141,8 @@ test("everything in one church, including notes, pledges and photos, arrives in 
   for (const key of Object.keys(before)) expect(after[key].length - empty[key].length, key).toBe(key === "recurringGifts" ? 0 : before[key].length);
 
   const filled = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== "" && v !== undefined));
-  // The Api rebuilds the display name from the other parts on every save.
-  const profile = (p: any) => JSON.stringify([filled({ ...p.name, display: "" }), filled(p.contactInfo), String(p.birthDate).slice(0, 10), p.gender, p.maritalStatus, p.membershipStatus, p.householdRole]);
+  // The Api rebuilds the display name from the other parts on every save, and every import files a blank role under Other.
+  const profile = (p: any) => JSON.stringify([filled({ ...p.name, display: "" }), filled(p.contactInfo), String(p.birthDate).slice(0, 10), p.gender, p.maritalStatus, p.membershipStatus, p.householdRole || "Other"]);
   expect(after.people.filter(p => !empty.people.some(e => e.id === p.id)).map(profile).sort()).toEqual(before.people.map(profile).sort());
   const copy = after.people.find(p => profile(p) === profile(person));
   const contentRoot = API + "/content";
