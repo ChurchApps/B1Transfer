@@ -14,6 +14,9 @@ import type { ListRuleGroupInterface, ListConditionInterface, ListActionInterfac
 import { runStep } from "./RunStep";
 
 const BATCH_SIZE = 1000;
+// The hosted Api refuses requests over about 6 MB, and quoting the body on the way in makes it larger.
+// Photos travel inside the people rows, so a few hundred can pass that long before 1000 rows do.
+const BATCH_BYTES = 3 * 1024 * 1024;
 // The Api upserts custom field values one row at a time, so keep these requests smaller.
 const PERSON_FIELD_BATCH_SIZE = 200;
 
@@ -55,6 +58,24 @@ const batchRequestHook = (url: string, requestOptions: RequestInit) => {
   }
 };
 
+const splitBatches = <T>(data: T[]) => {
+  const encoder = new TextEncoder();
+  const batches: T[][] = [];
+  let bytes = 0;
+  for (const row of data) {
+    const size = encoder.encode(JSON.stringify(row)).length + 1;
+    const current = batches[batches.length - 1];
+    if (!current || current.length >= BATCH_SIZE || bytes + size > BATCH_BYTES) {
+      batches.push([row]);
+      bytes = size;
+    } else {
+      current.push(row);
+      bytes += size;
+    }
+  }
+  return batches;
+};
+
 const postInBatches = async <T extends { id?: string }>(
   endpoint: string,
   data: T[],
@@ -62,12 +83,12 @@ const postInBatches = async <T extends { id?: string }>(
   progressCallback?: (current: number, total: number, isComplete: boolean) => void
 ): Promise<T[]> => {
   const results: T[] = [];
-  const totalBatches = Math.ceil(data.length / BATCH_SIZE);
+  const batches = splitBatches(data);
+  const totalBatches = batches.length;
   const distinctIds = endpoint === "/people" || endpoint === "/households" ? new Set<string>() : undefined;
 
-  for (let i = 0; i < data.length; i += BATCH_SIZE) {
-    const currentBatch = Math.floor(i / BATCH_SIZE) + 1;
-    const batch = data.slice(i, i + BATCH_SIZE);
+  for (const [i, batch] of batches.entries()) {
+    const currentBatch = i + 1;
     const isLastBatch = currentBatch === totalBatches;
 
     progressCallback?.(currentBatch, totalBatches, false);
@@ -94,9 +115,14 @@ const postInBatches = async <T extends { id?: string }>(
 
 interface ImportResult { undoLog: UndoEntry[]; batchId?: string }
 
+// Carries what was saved before the failure, so the page can still offer Undo.
+export class ImportInterrupted extends Error {
+  constructor(message: string, readonly undoLog: UndoEntry[], readonly batchId?: string) { super(message); }
+}
+
 const runDatabaseImport = async (
   exportData: ImportDataInterface, updateProgress: (name: string, status: string) => void, importSourceName?: string, checkpoint?: () => Promise<void>,
-  linked = new Map<string, ImportPersonInterface>(), updates: ImportPersonInterface[] = []
+  linked = new Map<string, ImportPersonInterface>(), updates: ImportPersonInterface[] = [], joined = new Map<string, string>()
 ): Promise<ImportResult> => {
 
   undoLog = [];
@@ -125,10 +151,10 @@ const runDatabaseImport = async (
 
   try {
     const campusResult = await exportCampuses(exportData, runImport);
-    const tmpPeople = await exportPeople(exportData, campusResult.campuses, runImport, updateProgress);
+    const tmpPeople = await exportPeople(exportData, campusResult.campuses, joined, runImport, updateProgress);
     for (const [importKey, person] of linked) tmpPeople.push({ ...person, importKey });
     const fieldIds = await exportPersonFieldValues(exportData, tmpPeople, runImport, updateProgress);
-    await exportHouseholdPickups(exportData, tmpPeople, runImport);
+    await exportHouseholdPickups(exportData, tmpPeople, joined, runImport);
     const tmpGroups = await exportGroups(exportData, tmpPeople, campusResult.campuses, campusResult.serviceTimes, runImport, updateProgress);
     await exportAttendance(exportData, tmpPeople, tmpGroups, campusResult.services, campusResult.serviceTimes, runImport, updateProgress);
     const tmpFunds = await exportDonations(exportData, tmpPeople, runImport, updateProgress);
@@ -162,7 +188,7 @@ const runDatabaseImport = async (
   } catch (error) {
     const message = error instanceof Error ? error.message : "Import interrupted.";
     const batchInfo = batchId ? ` Check batch ${batchId} in B1Admin Settings before retrying.` : " Check the imported records before retrying.";
-    throw new Error(message + " Some records may have been saved." + batchInfo);
+    throw new ImportInterrupted(message + " Some records may have been saved." + batchInfo, undoLog, batchId);
   } finally {
     activeBatchId = undefined;
     ApiHelper.onRequest = prevOnRequest;
@@ -255,7 +281,14 @@ const exportCampuses = async (exportData: ImportDataInterface, runImport: (keyNa
   return { campuses: tmpCampuses, services: tmpServices, serviceTimes: tmpServiceTimes };
 };
 
-const exportPeople = async (exportData: ImportDataInterface, tmpCampuses: ImportCampusInterface[], runImport: (keyName: string, code: () => void, skipComplete?: boolean) => Promise<void>, updateProgress: (name: string, status: string) => void) => {
+// `joined` maps an incoming family to the B1 household its linked people already belong to.
+const exportPeople = async (
+  exportData: ImportDataInterface,
+  tmpCampuses: ImportCampusInterface[],
+  joined: Map<string, string>,
+  runImport: (keyName: string, code: () => void, skipComplete?: boolean) => Promise<void>,
+  updateProgress: (name: string, status: string) => void
+) => {
   const tmpPeople: ImportPersonInterface[] = [...exportData.people];
   const tmpHouseholds: ImportHouseholdInterface[] = [...exportData.households];
 
@@ -280,7 +313,7 @@ const exportPeople = async (exportData: ImportDataInterface, tmpCampuses: Import
     if (tmpPeople.length > 0) {
       const households = indexByImportKey(tmpHouseholds);
       tmpPeople.forEach((p) => {
-        p.householdId = p.householdKey ? households.get(p.householdKey)?.id : undefined;
+        p.householdId = p.householdKey ? joined.get(p.householdKey) || households.get(p.householdKey)?.id : undefined;
         p.householdRole = ImportHelper.toHouseholdRole(p.householdRole);
       });
       await postInBatches("/people", tmpPeople, "MembershipApi", (current, total, isComplete) => {
@@ -366,13 +399,13 @@ const idMap = (items: { importKey?: string, id?: string }[]) => {
 };
 
 // A contact's household is reached through any imported person in it, since households
-// without people never make it into a zip.
-const exportHouseholdPickups = async (exportData: ImportDataInterface, tmpPeople: ImportPersonInterface[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
+// without people never make it into a zip. A family whose people were all linked is reached through `joined`.
+const exportHouseholdPickups = async (exportData: ImportDataInterface, tmpPeople: ImportPersonInterface[], joined: Map<string, string>, runImport: (keyName: string, code: () => void) => Promise<void>) => {
   const tmpPickups: ImportHouseholdPickupInterface[] = [...(exportData.householdPickupPeople || [])];
   await runImport("Household Pickup Contacts", async () => {
     if (!tmpPickups.length) return;
     const people = indexByImportKey(tmpPeople);
-    const householdIds = new Map<string, string>();
+    const householdIds = new Map(joined);
     tmpPeople.forEach(p => { if (p.householdKey && p.householdId && !householdIds.has(p.householdKey)) householdIds.set(p.householdKey, p.householdId); });
     const rows = tmpPickups.filter(p => {
       p.householdId = householdIds.get(p.householdKey);
