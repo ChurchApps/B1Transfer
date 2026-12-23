@@ -2,15 +2,16 @@ import type { ImportDataInterface as Data, ImportPersonInterface as Person } fro
 import { giving } from "./Giving";
 import { reviewLinks } from "./MigrationReview";
 import { DataSourceType as Format } from "../types";
+import { Locale } from "./Locale";
 
-export const formats: Record<string, string> = {
-  [Format.B1_DB]: "People, households, groups, attendance, gifts, notes, forms, custom fields and lists. Undo covers tracked creates only.",
-  [Format.B1_SQLITE]: "One file with people, photos, notes, groups, attendance, giving, campaigns, pledges, recurring gift records, forms, custom fields and lists. It is not encrypted, so store it as carefully as your giving records. Logins, saved payment methods, settings, messages, plans, website content, and archived groups and forms are not included.",
-  [Format.PLANNING_CENTER_ZIP]: "People and household columns only. No photos, groups, attendance, giving or forms.",
-  [Format.BREEZE_ZIP]: "People, photos, events and giving. No group memberships, attendance or forms.",
-  [Format.TITHELY_CSV]: "People, group and giving CSV files. No photos, attendance or forms.",
-  [Format.CCB_CSV]: "People and giving CSV files. No photos, groups, attendance or forms."
-};
+export const formatNotes = (format: string) => ({
+  [Format.B1_DB]: Locale.label("formatNotes.b1Database", "People, households, groups, attendance, gifts, notes, forms, custom fields and lists. Undo covers tracked creates only."),
+  [Format.B1_SQLITE]: Locale.label("formatNotes.b1Backup", "One file with people, photos, notes, groups, attendance, giving, campaigns, pledges, recurring gift records, forms, custom fields and lists. It is not encrypted, so store it as carefully as your giving records. Logins, saved payment methods, settings, messages, plans, website content, and archived groups and forms are not included."),
+  [Format.PLANNING_CENTER_ZIP]: Locale.label("formatNotes.peopleZip", "People and household columns only. No photos, groups, attendance, giving or forms."),
+  [Format.BREEZE_ZIP]: Locale.label("formatNotes.breeze", "People, photos, events and giving. No group memberships, attendance or forms."),
+  [Format.TITHELY_CSV]: Locale.label("formatNotes.tithely", "People, group and giving CSV files. No photos, attendance or forms."),
+  [Format.CCB_CSV]: Locale.label("formatNotes.ccb", "People and giving CSV files. No photos, groups, attendance or forms.")
+} as Record<string, string>)[format];
 export function supported(format: string, key: string) {
   if (!format || format === Format.B1_DB || format === Format.B1_SQLITE || key === "people") return true;
   if (key === "donations") return format !== Format.PLANNING_CENTER_ZIP;
@@ -20,7 +21,7 @@ export function supported(format: string, key: string) {
 const norm = (value: unknown) => String(value ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const phone = (p: Person) => norm(p.contactInfo?.mobilePhone).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 const plain = (v: unknown) => norm(v).replace(/[\s.'-]/g, "");
-export const display = (p: Person) => p.name?.display || [p.name?.first, p.name?.last].join(" ").trim() || "Unnamed person";
+export const display = (p: Person) => p.name?.display || [p.name?.first, p.name?.last].join(" ").trim() || Locale.label("names.unnamed", "Unnamed person");
 const day = (p: Person) => p.birthDate ? String(p.birthDate).slice(0, 10) : "";
 function signals(p: Person) {
   const keys = new Set<string>();
@@ -144,8 +145,8 @@ function joinHouseholds(data: Data, linked: Map<string, Person>, choices: Map<st
       splits.push({ key, name, options: Array.from(options, ([householdId, people]) => ({ householdId, people })) });
       const choice = choices.get(key);
       if (options.has(choice)) joined.set(key, choice);
-      else errors.push("Choose a B1 household for the " + name + " family");
-    } else if (!hasNewPeople) errors.push("The " + name + " family has pickup contacts, but its linked people have no B1 household. Add them to a household in B1 or keep both");
+      else errors.push(Locale.label("issues.chooseHousehold", "Choose a B1 household for the {name} family", { name }));
+    } else if (!hasNewPeople) errors.push(Locale.label("issues.pickupsWithoutHousehold", "The {name} family has pickup contacts, but its linked people have no B1 household. Add them to a household in B1 or keep both", { name }));
   }
   return { joined, splits, errors };
 }
@@ -169,7 +170,7 @@ export function planFor(data: Data, decisions: Decisions, householdChoices = new
     if (!choice) continue;
     if (choice.action === "skip") skipped.add(person.importKey);
     else {
-      if (!choice.existing.id || used.has(choice.existing.id)) errors.push("Choose a different destination person for " + display(person));
+      if (!choice.existing.id || used.has(choice.existing.id)) errors.push(Locale.label("issues.choosePerson", "Choose a different destination person for {name}", { name: display(person) }));
       used.add(choice.existing.id);
       linked.set(person.importKey, choice.existing);
       if (choice.action === "merge") updates.push(fillBlanks(choice.existing, person));
@@ -202,34 +203,34 @@ export function preflight(data: Data) {
   const forms = new Set(data.forms.map(f => f.importKey));
   const questions = new Map(data.questions.map(q => [q.questionKey, q.formKey || q.formId]));
   const submissions = new Map(data.formSubmissions.map(s => [s.importKey, s.formKey || s.formId]));
-  if (questions.size !== data.questions.length) errors.push("Repeated question identifiers");
-  if (batches.size !== data.batches.length) errors.push("Repeated donation batch identifiers");
+  if (questions.size !== data.questions.length) errors.push(Locale.label("issues.repeatedQuestions", "Repeated question identifiers"));
+  if (batches.size !== data.batches.length) errors.push(Locale.label("issues.repeatedBatches", "Repeated donation batch identifiers"));
   data.questions.forEach((q, i) => {
-    if (!forms.has(q.formKey || q.formId) || (q.parentKey && !questions.has(q.parentKey))) errors.push("Question " + (i + 1) + " needs its form or parent");
+    if (!forms.has(q.formKey || q.formId) || (q.parentKey && !questions.has(q.parentKey))) errors.push(Locale.label("issues.question", "Question {number} needs its form or parent", { number: i + 1 }));
   });
   data.formSubmissions.forEach((s, i) => {
     const content = s.contentType === "group" ? groups : people;
-    if (!forms.has(s.formKey || s.formId) || !content.has(s.personKey || s.contentId)) errors.push("Submission " + (i + 1) + " needs its form, person or group");
+    if (!forms.has(s.formKey || s.formId) || !content.has(s.personKey || s.contentId)) errors.push(Locale.label("issues.submission", "Submission {number} needs its form, person or group", { number: i + 1 }));
   });
   data.answers.forEach((a, i) => {
     const form = submissions.get(a.formSubmissionKey || a.formSubmissionId);
-    if (!form || questions.get(a.questionKey || a.questionId) !== form) errors.push("Answer " + (i + 1) + " needs a matching submission and question");
+    if (!form || questions.get(a.questionKey || a.questionId) !== form) errors.push(Locale.label("issues.answer", "Answer {number} needs a matching submission and question", { number: i + 1 }));
   });
   data.personFieldValues?.forEach((v, i) => {
-    if (!people.has(v.personKey)) errors.push("Custom field value " + (i + 1) + " needs a person");
+    if (!people.has(v.personKey)) errors.push(Locale.label("issues.fieldValue", "Custom field value {number} needs a person", { number: i + 1 }));
   });
   data.donations.forEach((d, i) => {
-    if (!batches.has(d.batchKey || d.batchId)) errors.push("Gift " + (i + 1) + " needs a batch");
+    if (!batches.has(d.batchKey || d.batchId)) errors.push(Locale.label("issues.giftBatch", "Gift {number} needs a batch", { number: i + 1 }));
   });
   data.visits.forEach((v, i) => {
-    if (!groups.has(v.groupKey || v.groupId) && !data.services.some(s => s.importKey === (v.serviceKey || v.serviceId))) errors.push("Visit " + (i + 1) + " needs a service or group");
-    if (!people.has(v.personKey || v.personId)) errors.push("Visit " + (i + 1) + " needs a person");
+    if (!groups.has(v.groupKey || v.groupId) && !data.services.some(s => s.importKey === (v.serviceKey || v.serviceId))) errors.push(Locale.label("issues.visitService", "Visit {number} needs a service or group", { number: i + 1 }));
+    if (!people.has(v.personKey || v.personId)) errors.push(Locale.label("issues.visitPerson", "Visit {number} needs a person", { number: i + 1 }));
   });
   data.sessions.forEach((s, i) => {
-    if ((s.groupKey || s.groupId) && !groups.has(s.groupKey || s.groupId)) errors.push("Session " + (i + 1) + " needs its group");
+    if ((s.groupKey || s.groupId) && !groups.has(s.groupKey || s.groupId)) errors.push(Locale.label("issues.session", "Session {number} needs its group", { number: i + 1 }));
   });
   data.people.forEach((p, i) => {
-    if (!p.importKey || ![p.name?.first, p.name?.last].some(n => String(n ?? "").trim())) errors.push("Person " + (i + 1) + " needs an identifier and name");
+    if (!p.importKey || ![p.name?.first, p.name?.last].some(n => String(n ?? "").trim())) errors.push(Locale.label("issues.person", "Person {number} needs an identifier and name", { number: i + 1 }));
   });
   return [...errors, ...giving(data).issues];
 }
@@ -237,20 +238,20 @@ export function preflight(data: Data) {
 // Compare the IDs returned during creation against a fresh read. Counts cannot detect swapped donors.
 export function verifyRecords(planned: Data, current: Data) {
   const issues: string[] = [];
-  function check<T extends { id?: string }>(name: string, expected: T[], actual: T[], fields: (item: T) => unknown) {
+  function check<T extends { id?: string }>(record: string, expected: T[], actual: T[], fields: (item: T) => unknown) {
     const found = new Map(actual.map(row => [row.id, row]));
     expected.forEach((row, i) => {
       const saved = found.get(row.id);
-      if (!row.id || !saved || JSON.stringify(fields(row)) !== JSON.stringify(fields(saved))) issues.push(name + " " + (i + 1) + " missing or changed");
+      if (!row.id || !saved || JSON.stringify(fields(row)) !== JSON.stringify(fields(saved))) issues.push(Locale.label("issues.changed", "{record} {number} missing or changed", { record, number: i + 1 }));
     });
   }
-  check("Person", planned.people, current.people, p => [norm(p.name?.first), norm(p.name?.last), norm(p.contactInfo?.email), p.householdId]);
-  check("Membership", planned.groupMembers, current.groupMembers, m => [m.groupId, m.personId]);
-  check("Gift", planned.donations, current.donations, d => [d.personId || "", d.batchId, Number(d.amount), String(d.donationDate).slice(0, 10)]);
-  check("Campaign", planned.campaigns || [], current.campaigns || [], c => [norm(c.name), c.fundId || "", Number(c.goalAmount || 0)]);
-  check("Pledge", planned.pledges || [], current.pledges || [], p => [p.campaignId, p.personId, Number(p.amount)]);
-  check("Allocation", planned.fundDonations, current.fundDonations, f => [f.fundId, f.donationId, Number(f.amount)]);
-  check("Visit", planned.visits, current.visits, v => v.personId);
-  check("Attendance", planned.visitSessions, current.visitSessions, v => [v.visitId, v.sessionId]);
+  check(Locale.label("records.person", "Person"), planned.people, current.people, p => [norm(p.name?.first), norm(p.name?.last), norm(p.contactInfo?.email), p.householdId]);
+  check(Locale.label("records.membership", "Membership"), planned.groupMembers, current.groupMembers, m => [m.groupId, m.personId]);
+  check(Locale.label("records.gift", "Gift"), planned.donations, current.donations, d => [d.personId || "", d.batchId, Number(d.amount), String(d.donationDate).slice(0, 10)]);
+  check(Locale.label("records.campaign", "Campaign"), planned.campaigns || [], current.campaigns || [], c => [norm(c.name), c.fundId || "", Number(c.goalAmount || 0)]);
+  check(Locale.label("records.pledge", "Pledge"), planned.pledges || [], current.pledges || [], p => [p.campaignId, p.personId, Number(p.amount)]);
+  check(Locale.label("records.allocation", "Allocation"), planned.fundDonations, current.fundDonations, f => [f.fundId, f.donationId, Number(f.amount)]);
+  check(Locale.label("records.visit", "Visit"), planned.visits, current.visits, v => v.personId);
+  check(Locale.label("names.attendance", "Attendance"), planned.visitSessions, current.visitSessions, v => [v.visitId, v.sessionId]);
   return issues;
 }

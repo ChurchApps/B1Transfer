@@ -14,6 +14,7 @@ import { UserHelper } from "@churchapps/apphelper";
 import type { AnswerInterface, ApiListType } from "@churchapps/helpers";
 import type { ListRuleGroupInterface, ListConditionInterface, ListActionInterface } from "../ImportHelper";
 import { runStep } from "./RunStep";
+import { Locale } from "../Locale";
 
 const BATCH_SIZE = 1000;
 // The hosted Api refuses requests over about 6 MB, and quoting the body on the way in makes it larger.
@@ -105,7 +106,7 @@ const postInBatches = async <T extends { id?: string }>(
       distinctIds?.add(row.id);
       return false;
     })) {
-      throw new Error(`B1 did not confirm all records for ${endpoint} (batch ${currentBatch} of ${totalBatches}).`);
+      throw new Error(Locale.label("errors.notConfirmed", "B1 did not confirm all records for {endpoint} (batch {current} of {total}).", { endpoint, current: currentBatch, total: totalBatches }));
     }
     for (let j = 0; j < batch.length; j++) {
       batch[j].id = batchResults[j].id;
@@ -183,18 +184,20 @@ const runDatabaseImport = async (
           const original = [...linked.values()].find(p => p.id === update.id);
           const current = await ApiHelper.get("/people/" + encodeURIComponent(update.id), "MembershipApi");
           if (!original || current?.id !== update.id || JSON.stringify(current.contactInfo) !== JSON.stringify(original.contactInfo) || current.birthDate !== original.birthDate) {
-            throw new Error("A profile changed since review. Check existing records before retrying.");
+            throw new Error(Locale.label("errors.profileChanged", "A profile changed since review. Check existing records before retrying."));
           }
           const saved = await ApiHelper.post("/people", [{ ...current, contactInfo: update.contactInfo, birthDate: update.birthDate }], "MembershipApi");
-          if (saved?.[0]?.id !== update.id) throw new Error("Profile update could not be confirmed.");
+          if (saved?.[0]?.id !== update.id) throw new Error(Locale.label("errors.profileUpdate", "Profile update could not be confirmed."));
           undoLog.push({ endpoint: "/people", id: update.id, apiName: "MembershipApi", profile: { before: original, after: saved[0] } });
         }
       });
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Import interrupted.";
-    const batchInfo = batchId ? ` Check batch ${batchId} in B1Admin Settings before retrying.` : " Check the imported records before retrying.";
-    throw new ImportInterrupted(message + " Some records may have been saved." + batchInfo, undoLog, batchId);
+    const message = error instanceof Error ? error.message : Locale.label("errors.interrupted", "Import interrupted.");
+    const advice = batchId
+      ? Locale.label("errors.partlySavedBatch", "{message} Some records may have been saved. Check batch {batch} in B1Admin Settings before retrying.", { message, batch: batchId })
+      : Locale.label("errors.partlySaved", "{message} Some records may have been saved. Check the imported records before retrying.", { message });
+    throw new ImportInterrupted(advice, undoLog, batchId);
   } finally {
     activeBatchId = undefined;
     ApiHelper.onRequest = prevOnRequest;
@@ -212,7 +215,7 @@ const runDatabaseImport = async (
 };
 
 const exportToB1Db = async (...args: Parameters<typeof runDatabaseImport>) => {
-  if (importInProgress) throw new Error("An import is already running.");
+  if (importInProgress) throw new Error(Locale.label("errors.alreadyRunning", "An import is already running."));
   importInProgress = true;
   try {
     return await runDatabaseImport(...args);
@@ -327,7 +330,7 @@ const exportPeople = async (
         const rows = tmpPeople.slice(i, i + size);
         const embedded = await embedPhotos(rows);
         await postInBatches("/people", rows, "MembershipApi", (current, total) => {
-          updateProgress("People", size < tmpPeople.length ? `running (${i} of ${tmpPeople.length})` : `running (batch ${current}/${total})`);
+          updateProgress("People", size < tmpPeople.length ? `running (${Locale.label("progress.count", "{done} of {total}", { done: i, total: tmpPeople.length })})` : `running (${Locale.label("progress.batch", "batch {current}/{total}", { current, total })})`);
         });
         embedded.forEach(p => { delete p.photo; });
       }
@@ -376,7 +379,7 @@ const exportPersonFieldValues = async (
       const missing = definitions.filter(d => d.name && !have.has(d.name.trim().toLowerCase()));
       if (missing.length > 0) {
         const created = await ApiHelper.post("/personfields", missing.map(d => ({ name: d.name, fieldType: d.fieldType, choices: d.choices ?? null, sort: d.sort })), "MembershipApi");
-        if (!Array.isArray(created) || created.length !== missing.length || created.some(f => !f?.id || fields.some(existing => existing.id === f.id))) throw new Error("Could not confirm new custom fields.");
+        if (!Array.isArray(created) || created.length !== missing.length || created.some(f => !f?.id || fields.some(existing => existing.id === f.id))) throw new Error(Locale.label("errors.customFields", "Could not confirm new custom fields."));
         for (const field of created) undoLog.push({ endpoint: "/personfields", apiName: "MembershipApi", id: field.id });
         fields = (await ApiHelper.get("/personfields", "MembershipApi")) || [];
       }
@@ -406,9 +409,9 @@ const exportPersonFieldValues = async (
     }
 
     const skipped: string[] = [];
-    if (unmatched.size > 0) skipped.push(`no B1 field named ${[...unmatched].map(n => `"${n}"`).join(", ")}`);
-    if (invalidCount > 0) skipped.push(`${invalidCount} value(s) didn't fit the field type`);
-    updateProgress("Custom Fields", skipped.length > 0 ? `complete (${rows.length} saved; skipped: ${skipped.join("; ")})` : "complete");
+    if (unmatched.size > 0) skipped.push(Locale.label("progress.unmatchedFields", "no B1 field named {names}", { names: [...unmatched].map(n => `"${n}"`).join(", ") }));
+    if (invalidCount > 0) skipped.push(Locale.label("progress.invalidValues", "{count} value(s) didn't fit the field type", { count: invalidCount }));
+    updateProgress("Custom Fields", skipped.length > 0 ? `complete (${Locale.label("progress.fieldsSkipped", "{count} saved; skipped: {reasons}", { count: rows.length, reasons: skipped.join("; ") })})` : "complete");
   }, true);
   return fieldIds;
 };
@@ -543,7 +546,7 @@ const exportGroups = async (
         if (isComplete) {
           updateProgress("Group Members", "complete");
         } else {
-          updateProgress("Group Members", `running (batch ${current}/${total})`);
+          updateProgress("Group Members", `running (${Locale.label("progress.batch", "batch {current}/{total}", { current, total })})`);
         }
       });
     } else {
@@ -675,7 +678,7 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
       });
 
       await postInBatches("/donations", tmpDonations, "GivingApi", (current, total) => {
-        updateProgress("Donations", `running (batch ${current}/${total})`);
+        updateProgress("Donations", `running (${Locale.label("progress.batch", "batch {current}/{total}", { current, total })})`);
       });
     } else {
       updateProgress("Donations", "running");
@@ -695,7 +698,7 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
         if (isComplete) {
           updateProgress("Donations", "complete");
         } else {
-          updateProgress("Donations", `running (fund donations batch ${current}/${total})`);
+          updateProgress("Donations", `running (${Locale.label("progress.fundDonations", "fund donations batch {current}/{total}", { current, total })})`);
         }
       });
     } else {
@@ -753,7 +756,7 @@ const exportNotes = async (exportData: ImportDataInterface, tmpPeople: ImportPer
         visibility: "hidden",
         allowAnonymousPosts: false
       })), "MessagingApi");
-      if (!Array.isArray(saved) || saved.length !== batch.length || saved.some(c => !c?.id)) throw new Error("B1 did not confirm the new note threads.");
+      if (!Array.isArray(saved) || saved.length !== batch.length || saved.some(c => !c?.id)) throw new Error(Locale.label("errors.noteThreads", "B1 did not confirm the new note threads."));
       batch.forEach((t, j) => { t.id = saved[j].id; });
     }
 
@@ -766,7 +769,7 @@ const exportNotes = async (exportData: ImportDataInterface, tmpPeople: ImportPer
         const batch = rows.slice(i, i + NOTE_BATCH_SIZE);
         await postInBatches("/messages", batch, "MessagingApi");
         done += batch.length;
-        updateProgress("Notes", `running (${done} of ${total})`);
+        updateProgress("Notes", `running (${Locale.label("progress.count", "{done} of {total}", { done, total })})`);
       }
     }
 
@@ -775,7 +778,7 @@ const exportNotes = async (exportData: ImportDataInterface, tmpPeople: ImportPer
     if (threadIds.size) {
       const current: ImportPersonInterface[] = (await ApiHelper.get("/people", "MembershipApi")) || [];
       const updates = current.filter(p => threadIds.has(p.id)).map(p => ({ ...p, conversationId: threadIds.get(p.id) }));
-      if (updates.length !== threadIds.size) throw new Error("B1 did not return everyone whose notes were imported.");
+      if (updates.length !== threadIds.size) throw new Error(Locale.label("errors.notePeople", "B1 did not return everyone whose notes were imported."));
       const batchId = activeBatchId;
       // These people are already in the undo batch as creates.
       activeBatchId = undefined;
@@ -784,7 +787,10 @@ const exportNotes = async (exportData: ImportDataInterface, tmpPeople: ImportPer
       } finally { activeBatchId = batchId; }
     }
     const skipped = (exportData.notes || []).length - allowed.length;
-    updateProgress("Notes", skipped ? `complete (skipped: ${skipped} confidential ${skipped === 1 ? "note" : "notes"} you do not have permission to add)` : "complete");
+    const detail = skipped === 1
+      ? Locale.label("progress.noteSkipped", "skipped: {count} confidential note you do not have permission to add", { count: skipped })
+      : Locale.label("progress.notesSkipped", "skipped: {count} confidential notes you do not have permission to add", { count: skipped });
+    updateProgress("Notes", skipped ? `complete (${detail})` : "complete");
   }, true);
 };
 
@@ -833,7 +839,7 @@ const exportAttendance = async (
             updateProgress("Attendance", "complete");
           }
         } else {
-          updateProgress("Attendance", `running (visits batch ${current}/${total})`);
+          updateProgress("Attendance", `running (${Locale.label("progress.visits", "visits batch {current}/{total}", { current, total })})`);
         }
       });
     }
@@ -847,7 +853,7 @@ const exportAttendance = async (
         if (isComplete) {
           updateProgress("Attendance", "complete");
         } else {
-          updateProgress("Attendance", `running (visit sessions batch ${current}/${total})`);
+          updateProgress("Attendance", `running (${Locale.label("progress.visitSessions", "visit sessions batch {current}/{total}", { current, total })})`);
         }
       });
     } else if (tmpVisitSessions.length === 0) {

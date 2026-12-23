@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { Locale } from "./Locale";
 
 // One parsed CSV row, keyed by header. Blank cells are removed by getStrippedRecord.
 export type CsvRow = Record<string, string>;
@@ -62,7 +63,7 @@ export class UploadHelper {
         oReq.send();
       } catch (e) {
         console.log(e);
-        reject(new DOMException("Could not download image."));
+        reject(new DOMException(Locale.label("errors.imageDownload", "Could not download image.")));
       }
     });
   }

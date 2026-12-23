@@ -17,32 +17,34 @@ import { UploadHelper, CsvRow, SheetRow } from "../helpers/UploadHelper";
 import { FieldMappingUI } from "./FieldMapping";
 import { FormatSelector, FormatOption } from "./FormatSelector";
 import Papa from "papaparse";
+import { Sentence } from "./Sentence";
+import { Locale } from "../helpers/Locale";
 
-const guides: Record<string, string> = {
-  [DataSourceType.B1_SQLITE]: "Use the .sqlite file from a B1 Backup export. Review every category before restoring.",
-  [DataSourceType.B1_ZIP]: "For ZIP files exported before B1 backups became a single .sqlite file. They have no notes, campaigns, pledges or recurring gifts. Keep CSV filenames and the photos folder intact. Review every category before restoring.",
-  [DataSourceType.BREEZE_ZIP]: "Export people to Excel. Include tags and giving workbooks if needed. Keep people, tags and giving in their respective filenames and zip the workbooks together.",
-  [DataSourceType.PLANNING_CENTER_ZIP]: "Export a People list as CSV. Include Person ID, First Name, Last Name, Household ID and Household Name. Missing household IDs create separate families. Only people and households are read.",
-  [DataSourceType.TITHELY_CSV]: "Upload a ZIP with people.csv, giving.csv and optional groups.csv, or choose a people or giving CSV. For combined data, use an Excel workbook with People, Giving and Groups sheets. Preserve person IDs.",
-  [DataSourceType.CCB_CSV]: "Combine people.csv and giving.csv in a ZIP or upload a single file. Export people with Individual ID and Family ID, or gifts with amount, transaction date and fund. Donors must resolve before writing to B1.",
-  [DataSourceType.CUSTOM_CSV]: "Use a header row and one person per row. Export Google Sheets as CSV or supply an Excel workbook. Only the first sheet is read. Map columns and check skipped fields before continuing."
-};
+const guide = (source: string) => ({
+  [DataSourceType.B1_SQLITE]: Locale.label("guides.b1Sqlite", "Use the .sqlite file from a B1 Backup export. Review every category before restoring."),
+  [DataSourceType.B1_ZIP]: Locale.label("guides.b1Zip", "For ZIP files exported before B1 backups became a single .sqlite file. They have no notes, campaigns, pledges or recurring gifts. Keep CSV filenames and the photos folder intact. Review every category before restoring."),
+  [DataSourceType.BREEZE_ZIP]: Locale.label("guides.breezeZip", "Export people to Excel. Include tags and giving workbooks if needed. Keep people, tags and giving in their respective filenames and zip the workbooks together."),
+  [DataSourceType.PLANNING_CENTER_ZIP]: Locale.label("guides.peopleZip", "Export a People list as CSV. Include Person ID, First Name, Last Name, Household ID and Household Name. Missing household IDs create separate families. Only people and households are read."),
+  [DataSourceType.TITHELY_CSV]: Locale.label("guides.tithelyCsv", "Upload a ZIP with people.csv, giving.csv and optional groups.csv, or choose a people or giving CSV. For combined data, use an Excel workbook with People, Giving and Groups sheets. Preserve person IDs."),
+  [DataSourceType.CCB_CSV]: Locale.label("guides.ccbCsv", "Combine people.csv and giving.csv in a ZIP or upload a single file. Export people with Individual ID and Family ID, or gifts with amount, transaction date and fund. Donors must resolve before writing to B1."),
+  [DataSourceType.CUSTOM_CSV]: Locale.label("guides.customCsv", "Use a header row and one person per row. Export Google Sheets as CSV or supply an Excel workbook. Only the first sheet is read. Map columns and check skipped fields before continuing.")
+} as Record<string, string>)[source];
 
-const primaryFormats: FormatOption[] = [
-  { value: DataSourceType.B1_DB, label: "B1 Database", description: "Read directly from your hosted B1 data" },
-  { value: DataSourceType.B1_SQLITE, label: "B1 Backup", description: "Restore a .sqlite backup file" },
-  { value: DataSourceType.CUSTOM_CSV, label: "Custom CSV / Excel", description: "Map your own spreadsheet columns" }
+const primaryFormats = (): FormatOption[] => [
+  { value: DataSourceType.B1_DB, label: Locale.label("formats.b1Database", "B1 Database"), description: Locale.label("source.b1Db", "Read directly from your hosted B1 data") },
+  { value: DataSourceType.B1_SQLITE, label: Locale.label("formats.b1Backup", "B1 Backup"), description: Locale.label("source.b1Sqlite", "Restore a .sqlite backup file") },
+  { value: DataSourceType.CUSTOM_CSV, label: Locale.label("formats.spreadsheet", "Custom CSV / Excel"), description: Locale.label("source.customCsv", "Map your own spreadsheet columns") }
 ];
 
-const otherFormats: FormatOption[] = [
-  { value: DataSourceType.B1_ZIP, label: "B1 Import Zip", description: "Older B1 exports and CSV files in a ZIP" },
-  { value: DataSourceType.BREEZE_ZIP, label: "Breeze Import Zip", description: "People, tags and giving workbooks" },
-  { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: "People and households · CSV or ZIP" },
-  { value: DataSourceType.TITHELY_CSV, label: "Tithe.ly CSV", description: "People, groups and giving · CSV, Excel or ZIP" },
-  { value: DataSourceType.CCB_CSV, label: "CCB / Pushpay CSV", description: "People and giving · CSV or ZIP" }
+const otherFormats = (): FormatOption[] => [
+  { value: DataSourceType.B1_ZIP, label: Locale.label("formats.b1Zip", "B1 Import Zip"), description: Locale.label("source.b1Zip", "Older B1 exports and CSV files in a ZIP") },
+  { value: DataSourceType.BREEZE_ZIP, label: Locale.label("formats.breezeImport", "Breeze Import Zip"), description: Locale.label("source.breezeZip", "People, tags and giving workbooks") },
+  { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: Locale.label("source.peopleZip", "People and households · CSV or ZIP") },
+  { value: DataSourceType.TITHELY_CSV, label: "Tithe.ly CSV", description: Locale.label("source.tithelyCsv", "People, groups and giving · CSV, Excel or ZIP") },
+  { value: DataSourceType.CCB_CSV, label: "CCB / Pushpay CSV", description: Locale.label("source.ccbCsv", "People and giving · CSV or ZIP") }
 ];
 
-const sourceFormats: FormatOption[] = [...primaryFormats, ...otherFormats];
+const formatLabel = (source: string) => [...primaryFormats(), ...otherFormats()].find(option => option.value === source)?.label;
 
 interface Props {
   dataImportSource?: string;
@@ -81,7 +83,7 @@ export const TabSource = (props: Props) => {
       const source = await detectSource(file);
       if (request === detection.current) setSuggestion({ source, file });
     } catch {
-      if (request === detection.current) setParseError("Could not identify a single format. Choose the source manually.");
+      if (request === detection.current) setParseError(Locale.label("source.notDetected", "Could not identify a single format. Choose the source manually."));
     } finally {
       if (request === detection.current) setDetecting(false);
     }
@@ -98,7 +100,7 @@ export const TabSource = (props: Props) => {
           const reader = new FileReader();
           const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
             reader.onload = () => resolve(reader.result as ArrayBuffer);
-            reader.onerror = () => reject(new DOMException("Could not read file"));
+            reader.onerror = () => reject(new DOMException(Locale.label("errors.readFile", "Could not read file")));
             reader.readAsArrayBuffer(file);
           });
           const sheets = await UploadHelper.readXlsx(buffer);
@@ -107,11 +109,11 @@ export const TabSource = (props: Props) => {
         } else {
           const text = await file.text();
           const parsed = Papa.parse<CsvRow>(text, { header: true, skipEmptyLines: true });
-          if (parsed.errors.length) throw new Error("CSV columns do not match the header. Check data row " + ((parsed.errors[0].row ?? 0) + 1));
+          if (parsed.errors.length) throw new Error(Locale.label("errors.csvColumns", "CSV columns do not match the header. Check data row {row}", { row: (parsed.errors[0].row ?? 0) + 1 }));
           data = parsed.data;
         }
         if (!data || data.length === 0) {
-          setParseError("File appears to be empty or could not be parsed.");
+          setParseError(Locale.label("errors.emptyFile", "File appears to be empty or could not be parsed."));
           return;
         }
         const columns = Object.keys(data[0]).filter(k => k.trim() !== "");
@@ -119,8 +121,8 @@ export const TabSource = (props: Props) => {
         setCsvData(data);
         setShowMapping(true);
       } catch (e) {
-        const message = e instanceof Error ? e.message : "Unknown error";
-        setParseError(`Failed to parse file: ${message}`);
+        const message = e instanceof Error ? e.message : Locale.label("errors.unknown", "Unknown error");
+        setParseError(Locale.label("errors.parseFailed", "Failed to parse file: {message}", { message }));
       }
       return;
     }
@@ -161,8 +163,8 @@ export const TabSource = (props: Props) => {
       props.setImportData(importData);
     } catch (e) {
       props.setActiveTab("step1");
-      const message = e instanceof Error ? e.message : "Unknown error";
-      setParseError(source === DataSourceType.B1_SQLITE ? message : `Failed to parse file: ${message}. Please check that you selected the correct file format.`);
+      const message = e instanceof Error ? e.message : Locale.label("errors.unknown", "Unknown error");
+      setParseError(source === DataSourceType.B1_SQLITE ? message : Locale.label("errors.parseFailedFormat", "Failed to parse file: {message}. Please check that you selected the correct file format.", { message }));
     }
   }, [props.dataImportSource]);
 
@@ -173,8 +175,8 @@ export const TabSource = (props: Props) => {
       props.setImportData(importData);
       props.setActiveTab("step2");
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Unknown error";
-      setParseError(`Failed to import data: ${message}`);
+      const message = e instanceof Error ? e.message : Locale.label("errors.unknown", "Unknown error");
+      setParseError(Locale.label("errors.importDataFailed", "Failed to import data: {message}", { message }));
     }
   };
 
@@ -191,8 +193,8 @@ export const TabSource = (props: Props) => {
       props.setImportData(importData);
     } catch (e) {
       props.setActiveTab("step1");
-      const message = e instanceof Error ? e.message : "Unknown error";
-      setParseError(`Failed to load B1 data: ${message}`);
+      const message = e instanceof Error ? e.message : Locale.label("errors.unknown", "Unknown error");
+      setParseError(Locale.label("errors.loadFailed", "Failed to load B1 data: {message}", { message }));
     }
   };
 
@@ -231,7 +233,7 @@ export const TabSource = (props: Props) => {
     return (
       <Box>
         <Typography variant="h2" sx={{ mb: 3 }}>
-          Map Fields
+          {Locale.label("source.mapFields", "Map Fields")}
         </Typography>
         <FieldMappingUI columns={csvColumns} sampleData={csvData.slice(0, 3)} onConfirm={handleMappingConfirm} />
       </Box>
@@ -243,17 +245,17 @@ export const TabSource = (props: Props) => {
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 2 }}>
         <Box>
           <Typography variant="h2" sx={{ mb: 0.5 }}>
-        Choose a data source
+            {Locale.label("source.title", "Choose a data source")}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 0 }}>
-        Choose a format or let B1 identify your file.
+            {Locale.label("source.subtitle", "Choose a format or let B1 identify your file.")}
           </Typography>
 
         </Box>
         {!props.dataImportSource && (
           <Box sx={{ maxWidth: "100%" }}>
             <Button variant="contained" component="label" startIcon={<CloudUpload />} disabled={detecting}>
-              {detecting ? "Checking file…" : "Detect format from file"}
+              {detecting ? Locale.label("source.checking", "Checking file…") : Locale.label("source.detect", "Detect format from file")}
               <input hidden type="file" accept=".sqlite,.sqlite3,.db,.zip,.csv,.xlsx,.xls" onChange={event => {
                 const file = event.target.files?.[0];
                 if (file) void suggestFormat(file);
@@ -262,11 +264,11 @@ export const TabSource = (props: Props) => {
             </Button>
             {suggestion && (
               <Alert severity="info" sx={{ mt: 2 }}>
-              Suggested format for {suggestion.file.name} is {sourceFormats.find(option => option.value === suggestion.source)?.label}.
+                {Locale.label("source.suggested", "Suggested format for {file} is {format}.", { file: suggestion.file.name, format: formatLabel(suggestion.source) })}
                 <Button onClick={() => {
                   handleImportSelection(suggestion.source);
                   void processFile(suggestion.file, suggestion.source);
-                }}>Use suggested format</Button>
+                }}>{Locale.label("source.useSuggested", "Use suggested format")}</Button>
               </Alert>
             )}
           </Box>
@@ -275,11 +277,9 @@ export const TabSource = (props: Props) => {
       </Box>
       {loginError && (
         <Alert severity="error" sx={{ mb: 2, maxWidth: 500 }}>
-          You must be logged in to use B1 Database as a source. Please{" "}
-          <Link href="/login" sx={{ color: "inherit", fontWeight: "bold", textDecoration: "underline" }}>
-            log in
-          </Link>{" "}
-          first.
+          <Sentence text={Locale.label("source.logInFirst", "You must be logged in to use B1 Database as a source. Please {slot} first.")}>
+            <Link href="/login" sx={{ color: "inherit", fontWeight: "bold", textDecoration: "underline" }}>{Locale.label("source.logIn", "log in")}</Link>
+          </Sentence>
         </Alert>
       )}
 
@@ -289,16 +289,16 @@ export const TabSource = (props: Props) => {
         </Alert>
       )}
 
-      <FormatSelector options={primaryFormats} value={props.dataImportSource} onSelect={handleImportSelection} />
+      <FormatSelector options={primaryFormats()} value={props.dataImportSource} onSelect={handleImportSelection} />
 
       <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5, mt: 1 }}>
-        Older B1 exports and other platforms
+        {Locale.label("source.others", "Older B1 exports and other platforms")}
       </Typography>
-      <FormatSelector options={otherFormats} value={props.dataImportSource} onSelect={handleImportSelection} />
+      <FormatSelector options={otherFormats()} value={props.dataImportSource} onSelect={handleImportSelection} />
 
-      {props.dataImportSource && inputIsFile && <Alert severity="info" sx={{ my: 2 }}>{guides[props.dataImportSource]}</Alert>}
-      {!props.dataImportSource && <details><summary>Moving from another system?</summary>
-        <Typography variant="body2">For ChurchTrac, Elvanto, FellowshipOne, Rock RMS, Servant Keeper, Realm, ACS, Shelby, Church Windows or PowerChurch, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers.</Typography>
+      {props.dataImportSource && inputIsFile && <Alert severity="info" sx={{ my: 2 }}>{guide(props.dataImportSource)}</Alert>}
+      {!props.dataImportSource && <details><summary>{Locale.label("source.moving", "Moving from another system?")}</summary>
+        <Typography variant="body2">{Locale.label("source.movingHelp", "For ChurchTrac, Elvanto, FellowshipOne, Rock RMS, Servant Keeper, Realm, ACS, Shelby, Church Windows or PowerChurch, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers.")}</Typography>
       </details>}
 
       {(props.dataImportSource && inputIsFile && props.importData == null && !showMapping) && (
@@ -330,16 +330,16 @@ export const TabSource = (props: Props) => {
           >
             <CloudUpload sx={{ fontSize: 48, color: isDragging ? "primary.main" : "text.secondary", mb: 1 }} />
             <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
-              Drag & drop your {sourceFormats.find(s => s.value === props.dataImportSource)?.label} file here
+              {Locale.label("source.drop", "Drag & drop your {format} file here", { format: formatLabel(props.dataImportSource) })}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              or click to browse
+              {Locale.label("source.browse", "or click to browse")}
             </Typography>
           </Box>
           {(props.dataImportSource === DataSourceType.B1_ZIP) && (
             <Box sx={{ mt: 1 }}>
               <Typography variant="body2">
-                You can download sample files <Link href="/sampleimport.zip">here</Link>.
+                <Sentence text={Locale.label("source.samples", "You can download sample files {slot}.")}><Link href="/sampleimport.zip">{Locale.label("source.here", "here")}</Link></Sentence>
               </Typography>
             </Box>
           )}

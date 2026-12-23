@@ -1,3 +1,5 @@
+import { Locale } from "./Locale";
+
 // Keep one in-memory run alive while paused. Never replay a write on reconnect.
 export class ImportGate {
   private paused = false;
@@ -27,6 +29,6 @@ export class ImportGate {
       await new Promise<void>(resolve => { this.release = resolve; });
       this.release = undefined;
     }
-    if (this.cancelled) throw new Error("Import stopped before the next step.");
+    if (this.cancelled) throw new Error(Locale.label("errors.importStopped", "Import stopped before the next step."));
   };
 }

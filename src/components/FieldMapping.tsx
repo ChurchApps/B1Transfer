@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Select, MenuItem, Button, Alert, Chip, TextField } from "@mui/material";
-import { FieldMapping as FieldMappingType, B1_PEOPLE_FIELDS } from "../types";
+import { FieldMapping as FieldMappingType, b1PeopleFields } from "../types";
 import type { SheetRow } from "../helpers/UploadHelper";
+import { Sentence } from "./Sentence";
+import { Locale } from "../helpers/Locale";
 
 interface Props {
   columns: string[];
@@ -129,6 +131,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
     setMappings(updated);
   };
 
+  const fields = b1PeopleFields();
   const mappedCount = mappings.filter(m => m.targetField !== "").length;
   const targets = mappings.map(m => m.targetField).filter(key => key && key !== "formAnswer" && key !== "personField");
   const conflict = targets.length !== new Set(targets).size;
@@ -141,41 +144,40 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
   return (
     <Box>
       <Typography variant="h3" sx={{ mb: 1 }}>
-        Map Your Fields
+        {Locale.label("mapping.title", "Map Your Fields")}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Map each column from your file to the corresponding B1 field. We auto-detected {mappedCount} mappings — review and adjust as needed.
+        {Locale.label("mapping.subtitle", "Map each column from your file to the corresponding B1 field. We auto-detected {count} mappings — review and adjust as needed.", { count: mappedCount })}
       </Typography>
 
-      {conflict && <Alert severity="error">Multiple columns map to the same field. Choose one to keep.</Alert>}
-      {mappedCount < mappings.length && <Alert severity="info" sx={{ mb: 2 }}>Skipped columns · {mappings.filter(m => !m.targetField).map(m => m.sourceColumn).join(", ")}</Alert>}
+      {conflict && <Alert severity="error">{Locale.label("mapping.conflict", "Multiple columns map to the same field. Choose one to keep.")}</Alert>}
+      {mappedCount < mappings.length && <Alert severity="info" sx={{ mb: 2 }}>{Locale.label("mapping.skipped", "Skipped columns · {columns}", { columns: mappings.filter(m => !m.targetField).map(m => m.sourceColumn).join(", ") })}</Alert>}
       {!hasName && mappings.length > 0 && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          Please map at least a First Name or Last Name field to proceed.
+          {Locale.label("mapping.nameRequired", "Please map at least a First Name or Last Name field to proceed.")}
         </Alert>
       )}
 
       {hasFormAnswers && (
         <Box sx={{ mb: 2, p: 2, bgcolor: "background.default", borderRadius: 1, maxWidth: 500 }}>
           <Typography variant="body2" sx={{ mb: 1 }}>
-            Columns mapped to <strong>Form Answer</strong> will be saved as a form attached to each person. Give the form a name:
+            <Sentence text={Locale.label("mapping.formHelp", "Columns mapped to {slot} will be saved as a form attached to each person. Give the form a name:")}><strong>{Locale.label("mapping.formAnswer", "Form Answer")}</strong></Sentence>
           </Typography>
           <TextField
             size="small"
             fullWidth
-            label="Form Name"
+            label={Locale.label("mapping.formName", "Form Name")}
             value={formName}
             onChange={(e) => setFormName(e.target.value)}
             error={!formNameValid}
-            helperText={!formNameValid ? "Form name is required" : ""}
+            helperText={!formNameValid ? Locale.label("mapping.formNameRequired", "Form name is required") : ""}
           />
         </Box>
       )}
 
       {hasPersonFields && (
         <Alert severity="info" sx={{ mb: 2 }}>
-          Columns mapped to <strong>Custom Field</strong> are matched by name to your church's custom fields in B1 when you upload.
-          Enter each field's name exactly as it appears in B1 (capitalization doesn't matter). Fields or values that can't be matched are skipped and listed when the import finishes.
+          <Sentence text={Locale.label("mapping.customHelp", "Columns mapped to {slot} are matched by name to your church's custom fields in B1 when you upload. Enter each field's name exactly as it appears in B1 (capitalization doesn't matter). Fields or values that can't be matched are skipped and listed when the import finishes.")}><strong>{Locale.label("mapping.customField", "Custom Field")}</strong></Sentence>
         </Alert>
       )}
 
@@ -183,9 +185,9 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>Your Column</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Sample Data</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Maps To</TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>{Locale.label("mapping.yourColumn", "Your Column")}</TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>{Locale.label("mapping.sample", "Sample Data")}</TableCell>
+              <TableCell sx={{ fontWeight: 600 }}>{Locale.label("mapping.mapsTo", "Maps To")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -210,18 +212,18 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
                     sx={{ minWidth: 200 }}
                     displayEmpty
                   >
-                    {B1_PEOPLE_FIELDS.map(f => (
+                    {fields.map(f => (
                       <MenuItem key={f.value} value={f.value}>{f.label}</MenuItem>
                     ))}
                   </Select>
                   {mapping.targetField === "personField" && (
                     <TextField
                       size="small"
-                      label="B1 field name"
+                      label={Locale.label("mapping.b1Field", "B1 field name")}
                       value={mapping.customFieldName ?? ""}
                       onChange={(e) => handleCustomFieldNameChange(i, e.target.value)}
                       error={!mapping.customFieldName?.trim()}
-                      helperText={!mapping.customFieldName?.trim() ? "Field name is required" : ""}
+                      helperText={!mapping.customFieldName?.trim() ? Locale.label("mapping.b1FieldRequired", "Field name is required") : ""}
                       sx={{ ml: 1, minWidth: 180 }}
                     />
                   )}
@@ -238,7 +240,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
         onClick={() => onConfirm(mappings, formName.trim())}
         sx={{ textTransform: "none", borderRadius: 2, fontWeight: 600, px: 4 }}
       >
-        Confirm Mapping & Import ({mappedCount} fields mapped)
+        {Locale.label("mapping.confirm", "Confirm Mapping & Import ({count} fields mapped)", { count: mappedCount })}
       </Button>
     </Box>
   );

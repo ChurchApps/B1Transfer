@@ -15,6 +15,7 @@ import { TabDestination } from "./components/TabDestination";
 import { TabRun } from "./components/TabRun";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { undoB1DbImport, UndoEntry } from "./helpers/ExportHelpers/ExportB1DbHelper";
+import { Locale } from "./helpers/Locale";
 
 export interface ExportCategoriesInterface {
   people: boolean;
@@ -26,11 +27,11 @@ export interface ExportCategoriesInterface {
 
 const defaultCategories: ExportCategoriesInterface = { people: true, groups: true, attendance: true, donations: true, forms: true };
 
-const STEPS = [
-  { key: "step1", label: "Source" },
-  { key: "step2", label: "Preview" },
-  { key: "step3", label: "Destination" },
-  { key: "step4", label: "Transfer" }
+const getSteps = () => [
+  { key: "step1", label: Locale.label("home.source", "Source") },
+  { key: "step2", label: Locale.label("home.preview", "Preview") },
+  { key: "step3", label: Locale.label("home.destination", "Destination") },
+  { key: "step4", label: Locale.label("home.transfer", "Transfer") }
 ];
 
 export const Home = () => {
@@ -81,7 +82,8 @@ export const Home = () => {
   const [exportCategories, setExportCategories] = useState<ExportCategoriesInterface>({ ...defaultCategories });
 
   const isLoadingSourceData = dataImportSource && !importData;
-  const activeIndex = STEPS.findIndex(s => s.key === activeTab);
+  const steps = getSteps();
+  const activeIndex = steps.findIndex(s => s.key === activeTab);
 
   const handleStartOver = () => {
     setPaused(false);
@@ -109,16 +111,16 @@ export const Home = () => {
         <Box sx={{ pt: { xs: 2, md: 3, lg: 4 }, pb: 4, px: { xs: 2, md: 3 }, maxWidth: 1100, mx: "auto" }}>
           <Stack id="page-header" component="header" direction={{ xs: "column", md: "row" }} spacing={2} justifyContent="space-between" alignItems="flex-start" sx={{ mb: 4 }}>
             <Box>
-              <Typography id="page-header-title" variant="h1">Transfer data</Typography>
+              <Typography id="page-header-title" variant="h1">{Locale.label("home.title", "Transfer data")}</Typography>
               <Typography color="text.secondary" sx={{ mt: 1 }}>
-                Import church records, convert files or export a copy of your B1 data.
+                {Locale.label("home.subtitle", "Import church records, convert files or export a copy of your B1 data.")}
               </Typography>
             </Box>
-            <Button variant="outlined" href={import.meta.env.VITE_API_BASE_URL === undefined ? "https://b1.church/" : import.meta.env.VITE_B1_ROOT || "/"} sx={{ flexShrink: 0 }}>Go to B1</Button>
+            <Button variant="outlined" href={import.meta.env.VITE_API_BASE_URL === undefined ? "https://b1.church/" : import.meta.env.VITE_B1_ROOT || "/"} sx={{ flexShrink: 0 }}>{Locale.label("home.goToB1", "Go to B1")}</Button>
           </Stack>
 
           <Stepper nonLinear alternativeLabel activeStep={activeIndex} sx={{ mb: 3, "& .MuiStepLabel-label": { mt: "8px !important", fontSize: { xs: 12, sm: 14 } }, "& .MuiStep-root": { px: 0 } }}>
-            {STEPS.map((s, i) => (
+            {steps.map((s, i) => (
               <Step key={s.key} completed={i < activeIndex}>
                 <StepButton color="inherit" disabled={i >= activeIndex || activeTab === "step4"} onClick={() => { if (!isLoadingSourceData) { if (i === 0) handleStartOver(); else { setDataExportSource(null); setShowFinalCount(false); setActiveTab(s.key); } } }}>
                   {s.label}
@@ -161,9 +163,9 @@ export const Home = () => {
                 {activeTab === "step4" && snapshot && isExporting && (
                   <Box>
                     <Button variant="outlined" onClick={() => paused ? gate.current?.resume() : gate.current?.pause()}>
-                      {paused ? "Resume import" : "Pause after current step"}
+                      {paused ? Locale.label("home.resume", "Resume import") : Locale.label("home.pause", "Pause after current step")}
                     </Button>
-                    {paused && <Typography role="status">The current step can finish. Keep this tab open and resume when connected to continue with the next step.</Typography>}
+                    {paused && <Typography role="status">{Locale.label("home.paused", "The current step can finish. Keep this tab open and resume when connected to continue with the next step.")}</Typography>}
                   </Box>
                 )}
                 {activeTab === "step4" && (
@@ -181,7 +183,7 @@ export const Home = () => {
           {importData && (
             <Box sx={{ mt: 3, display: "flex", justifyContent: "center" }}>
               <Button disabled={isExporting || undoing} onClick={handleStartOver} variant="outlined" color="error">
-                Start Over
+                {Locale.label("home.startOver", "Start Over")}
               </Button>
             </Box>
           )}

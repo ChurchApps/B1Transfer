@@ -3,14 +3,23 @@ import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs,
 import { Warning } from "@mui/icons-material";
 import { ImportHelper, DateHelper, CurrencyHelper } from ".";
 import { ImportGroupInterface, ImportPersonInterface, ImportDonationBatchInterface, ImportFundInterface, ImportDataInterface } from "../helpers/ImportHelper";
+import { Locale } from "../helpers/Locale";
 
 interface Props { importData: ImportDataInterface, triggerRender: number }
 
 // A church can have hundreds of thousands of gifts, more rows than a page can hold.
 const MAX_ROWS = 500;
 const MoreRows = ({ total }: { total: number }) => total > MAX_ROWS
-  ? <Typography variant="body2" sx={{ p: 2, color: "text.secondary" }}>This list shows the start of {total.toLocaleString()} records. All of them are included in the transfer.</Typography>
+  ? <Typography variant="body2" sx={{ p: 2, color: "text.secondary" }}>{Locale.label("preview.moreRows", "This list shows the start of {count} records. All of them are included in the transfer.", { count: total.toLocaleString() })}</Typography>
   : null;
+
+const contentType = (type: string) => {
+  switch (type) {
+    case "person": return Locale.label("preview.contentPerson", "person");
+    case "group": return Locale.label("preview.contentGroup", "group");
+    default: return type;
+  }
+};
 
 export const ImportPreview: React.FC<Props> = React.memo((props) => {
   const [activeTab, setActiveTab] = React.useState("people");
@@ -28,7 +37,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       rows.push(
         <TableRow key={`household-${household.importKey}`}>
           <TableCell colSpan={3}>
-            <i>{household.name} Household</i>
+            <i>{Locale.label("preview.household", "{name} Household", { name: household.name })}</i>
           </TableCell>
         </TableRow>
       );
@@ -37,7 +46,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       for (let j = 0; j < members.length && rows.length < MAX_ROWS; j++) {
         const person = members[j];
         const imgTag = (person.photo && person.photo !== "")
-          ? <img src={person.photo} className="personPhoto" alt="person" />
+          ? <img src={person.photo} className="personPhoto" alt={Locale.label("preview.photoAlt", "person")} />
           : null;
 
         rows.push(
@@ -56,7 +65,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     if (props.importData.households.length === 0) {
       return (
         <Box sx={{ textAlign: "center", py: 8, color: "text.secondary" }}>
-          <Typography variant="body1">No people will be imported</Typography>
+          <Typography variant="body1">{Locale.label("preview.noPeople", "No people will be imported")}</Typography>
         </Box>
       );
     }
@@ -66,9 +75,9 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Photo</TableCell>
-              <TableCell>First Name</TableCell>
-              <TableCell>Last Name</TableCell>
+              <TableCell>{Locale.label("columns.photo", "Photo")}</TableCell>
+              <TableCell>{Locale.label("columns.firstName", "First Name")}</TableCell>
+              <TableCell>{Locale.label("columns.lastName", "Last Name")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>{peopleTableRows}</TableBody>
@@ -80,14 +89,14 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
 
   const getMemberCount = useCallback((groupKey: string) => {
     const count = ImportHelper.getGroupMembers(props.importData.groupMembers, groupKey).length;
-    return count === 1 ? "1 member" : `${count} members`;
+    return count === 1 ? Locale.label("preview.member", "1 member") : Locale.label("preview.members", "{count} members", { count });
   }, [props.importData.groupMembers]);
 
   const getGroupsTable = useMemo(() => {
     if (props.importData.groups.length === 0) {
       return (
         <Box sx={{ textAlign: "center", py: 8, color: "text.secondary" }}>
-          <Typography variant="body1">No groups will be imported</Typography>
+          <Typography variant="body1">{Locale.label("preview.noGroups", "No groups will be imported")}</Typography>
         </Box>
       );
     }
@@ -143,12 +152,12 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell>Campus</TableCell>
-              <TableCell>Service</TableCell>
-              <TableCell>Time</TableCell>
-              <TableCell>Category</TableCell>
-              <TableCell>Group</TableCell>
-              <TableCell>Members</TableCell>
+              <TableCell>{Locale.label("columns.campus", "Campus")}</TableCell>
+              <TableCell>{Locale.label("columns.service", "Service")}</TableCell>
+              <TableCell>{Locale.label("columns.time", "Time")}</TableCell>
+              <TableCell>{Locale.label("columns.category", "Category")}</TableCell>
+              <TableCell>{Locale.label("columns.group", "Group")}</TableCell>
+              <TableCell>{Locale.label("columns.members", "Members")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>{rows}</TableBody>
@@ -161,7 +170,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     if (props.importData.sessions.length === 0) {
       return (
         <Box sx={{ textAlign: "center", py: 8, color: "text.secondary" }}>
-          <Typography variant="body1">No attendance records will be imported</Typography>
+          <Typography variant="body1">{Locale.label("preview.noAttendance", "No attendance records will be imported")}</Typography>
         </Box>
       );
     }
@@ -184,9 +193,9 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Date</TableCell>
-              <TableCell>Group</TableCell>
-              <TableCell>Visits</TableCell>
+              <TableCell>{Locale.label("columns.date", "Date")}</TableCell>
+              <TableCell>{Locale.label("columns.group", "Group")}</TableCell>
+              <TableCell>{Locale.label("names.visits", "Visits")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>{rows}</TableBody>
@@ -200,7 +209,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     if (props.importData.donations.length === 0) {
       return (
         <Box sx={{ textAlign: "center", py: 8, color: "text.secondary" }}>
-          <Typography variant="body1">No donations will be imported</Typography>
+          <Typography variant="body1">{Locale.label("preview.noDonations", "No donations will be imported")}</Typography>
         </Box>
       );
     }
@@ -227,11 +236,11 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Date</TableCell>
-              <TableCell>Batch</TableCell>
-              <TableCell>Person</TableCell>
-              <TableCell>Fund</TableCell>
-              <TableCell>Amount</TableCell>
+              <TableCell>{Locale.label("columns.date", "Date")}</TableCell>
+              <TableCell>{Locale.label("columns.batch", "Batch")}</TableCell>
+              <TableCell>{Locale.label("records.person", "Person")}</TableCell>
+              <TableCell>{Locale.label("columns.fund", "Fund")}</TableCell>
+              <TableCell>{Locale.label("columns.amount", "Amount")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>{rows}</TableBody>
@@ -245,7 +254,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     if (props.importData.forms.length === 0) {
       return (
         <Box sx={{ textAlign: "center", py: 8, color: "text.secondary" }}>
-          <Typography variant="body1">No forms will be imported</Typography>
+          <Typography variant="body1">{Locale.label("preview.noForms", "No forms will be imported")}</Typography>
         </Box>
       );
     }
@@ -253,7 +262,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     const rows = props.importData.forms.map((form, index) => (
       <TableRow key={`form-${form.importKey || form.name || index}`}>
         <TableCell>{form.name}</TableCell>
-        <TableCell>{form.contentType}</TableCell>
+        <TableCell>{contentType(form.contentType)}</TableCell>
       </TableRow>
     ));
 
@@ -262,8 +271,8 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Name</TableCell>
-              <TableCell>Content Type</TableCell>
+              <TableCell>{Locale.label("columns.name", "Name")}</TableCell>
+              <TableCell>{Locale.label("columns.contentType", "Content Type")}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>{rows}</TableBody>
@@ -277,13 +286,13 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     const people = props.importData.people;
 
     const missingEmail = people.filter(p => !p.contactInfo?.email).length;
-    if (missingEmail > 0) warnings.push(`${missingEmail} people missing email`);
+    if (missingEmail > 0) warnings.push(Locale.label("preview.missingEmail", "{count} people missing email", { count: missingEmail }));
 
     const missingPhone = people.filter(p => !p.contactInfo?.mobilePhone && !p.contactInfo?.homePhone).length;
-    if (missingPhone > 0) warnings.push(`${missingPhone} people missing phone number`);
+    if (missingPhone > 0) warnings.push(Locale.label("preview.missingPhone", "{count} people missing phone number", { count: missingPhone }));
 
     const missingFirst = people.filter(p => !p.name?.first).length;
-    if (missingFirst > 0) warnings.push(`${missingFirst} people missing first name`);
+    if (missingFirst > 0) warnings.push(Locale.label("preview.missingFirst", "{count} people missing first name", { count: missingFirst }));
 
     const nameMap = new Map<string, number>();
     people.forEach(p => {
@@ -291,11 +300,11 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       if (key) nameMap.set(key, (nameMap.get(key) || 0) + 1);
     });
     const dupeCount = Array.from(nameMap.values()).filter(c => c > 1).reduce((sum, c) => sum + c, 0);
-    if (dupeCount > 0) warnings.push(`${dupeCount} potential duplicate people (same first + last name)`);
+    if (dupeCount > 0) warnings.push(Locale.label("preview.duplicates", "{count} potential duplicate people (same first + last name)", { count: dupeCount }));
 
     const personKeys = new Set(people.map(p => p.importKey));
     const orphanMembers = props.importData.groupMembers.filter(gm => !personKeys.has(gm.personKey)).length;
-    if (orphanMembers > 0) warnings.push(`${orphanMembers} group members with no matching person`);
+    if (orphanMembers > 0) warnings.push(Locale.label("preview.orphanMembers", "{count} group members with no matching person", { count: orphanMembers }));
 
     return warnings;
   }, [props.importData.people, props.importData.groupMembers]);
@@ -303,7 +312,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
   if (props.importData.people.length === 0) {
     return (
       <Alert severity="info">
-        <strong>Important:</strong> This tool is designed to help you load your initial data into the system. Using it after you have been using B1 for a while is risky and may result in duplicated data.
+        <strong>{Locale.label("preview.important", "Important:")}</strong> {Locale.label("preview.initialOnly", "This tool is designed to help you load your initial data into the system. Using it after you have been using B1 for a while is risky and may result in duplicated data.")}
       </Alert>
     );
   } else {
@@ -311,7 +320,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       <Box>
         {validationWarnings.length > 0 && (
           <Alert severity="warning" icon={<Warning />} sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Data Quality Warnings</Typography>
+            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{Locale.label("preview.warnings", "Data Quality Warnings")}</Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               {validationWarnings.map((w, i) => (
                 <Chip key={i} label={w} size="small" color="warning" variant="outlined" />
@@ -331,11 +340,11 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
             variant="scrollable"
             scrollButtons="auto"
           >
-            <Tab label="People" value="people" />
-            <Tab label="Groups" value="groups" />
-            <Tab label="Attendance" value="attendance" />
-            <Tab label="Donations" value="donations" />
-            <Tab label="Forms" value="forms" />
+            <Tab label={Locale.label("names.people", "People")} value="people" />
+            <Tab label={Locale.label("names.groups", "Groups")} value="groups" />
+            <Tab label={Locale.label("names.attendance", "Attendance")} value="attendance" />
+            <Tab label={Locale.label("names.donations", "Donations")} value="donations" />
+            <Tab label={Locale.label("names.forms", "Forms")} value="forms" />
           </Tabs>
         </Box>
 

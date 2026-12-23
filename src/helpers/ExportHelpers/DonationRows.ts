@@ -1,4 +1,5 @@
 import type { ImportDataInterface, ImportDonationBatchInterface, ImportDonationInterface, ImportFundDonationInterface } from "../ImportHelper";
+import { Locale } from "../Locale";
 
 // IDs come from database exports and import keys from files. Keep the two
 // namespaces separate, even when a key happens to equal another row's ID.
@@ -41,7 +42,7 @@ export function* donationRows(data: ImportDataInterface): Generator<DonationRow>
     }
     for (const split of splits) {
       if (splits.length > 1 && (split.amount == null || !Number.isFinite(Number(split.amount)))) {
-        throw new Error("Missing or invalid allocation amount for donation " + (donation.id || donation.importKey));
+        throw new Error(Locale.label("errors.allocationAmount", "Missing or invalid allocation amount for donation {donation}", { donation: donation.id || donation.importKey }));
       }
       const fund = fundFor(split.fundId, split.fundKey);
       yield { donation, batch, fund, fundAmount: split.amount };

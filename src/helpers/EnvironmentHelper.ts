@@ -1,5 +1,6 @@
 import { localServices } from "./SelfHost";
-import { ApiHelper, CommonEnvironmentHelper, Locale } from "@churchapps/apphelper";
+import { ApiHelper, CommonEnvironmentHelper, Locale as SharedLocale } from "@churchapps/apphelper";
+import { Locale } from "./Locale";
 
 export class EnvironmentHelper {
   static Common = CommonEnvironmentHelper;
@@ -26,7 +27,8 @@ export class EnvironmentHelper {
       { keyName: "MessagingApi", url: EnvironmentHelper.Common.MessagingApi, jwt: "", permissions: [] }
     ];
 
-    await Locale.init([`/locales/{{lng}}.json?v=1`, `/apphelper/locales/{{lng}}.json`]);
+    await SharedLocale.init([`/locales/{{lng}}.json?v=2`, `/apphelper/locales/{{lng}}.json`]);
+    Locale.connect((key, english) => SharedLocale.label(key, english));
   };
 
   static initDev = () => {

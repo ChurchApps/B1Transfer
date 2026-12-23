@@ -2,6 +2,9 @@ import React, { useMemo, useState } from "react";
 import { Box, Typography, List, ListItem, ListItemIcon, ListItemText, Card, CardContent, Alert, LinearProgress, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from "@mui/material";
 import { CheckCircle, RadioButtonUnchecked, Error, Loop, TaskAlt, Undo } from "@mui/icons-material";
 import { DataSourceType } from "../types";
+import { stepName } from "../helpers/Names";
+import { hasSkips } from "../helpers/ExportHelpers/RunStep";
+import { Locale } from "../helpers/Locale";
 
 interface Props {
   dataExportSource: string | null;
@@ -14,8 +17,8 @@ interface Props {
   batchId?: string;
 }
 
-// A step can finish as "complete" or "complete (detail)" when it has something to report.
-const isComplete = (status?: string) => status === "complete" || !!status?.startsWith("complete (");
+// A step can finish as "complete" or, when it skipped something, as "complete (detail)".
+const isComplete = (status?: string) => status === "complete" || hasSkips(status);
 
 export const TabRun = (props: Props) => {
 
@@ -70,7 +73,7 @@ export const TabRun = (props: Props) => {
           {icon}
         </ListItemIcon>
         <ListItemText
-          primary={name}
+          primary={stepName(name)}
           secondary={detail}
           sx={{
             color,
@@ -97,9 +100,19 @@ export const TabRun = (props: Props) => {
 
   const progressPercent = steps.length > 0 ? Math.round((completedCount / steps.length) * 100) : 0;
   // A fatal error can abort before any step is marked "error", so errorCount alone can be 0 on a failed run.
-  const hasError = errorCount > 0 || !!props.exportError || Object.values(props.status).some(s => s.includes("skipped:"));
+  const hasError = errorCount > 0 || !!props.exportError || Object.values(props.status).some(hasSkips);
   // Writing into the B1 database is an import from the user's point of view.
-  const verb = props.dataExportSource === DataSourceType.B1_DB ? "Import" : "Export";
+  const importing = props.dataExportSource === DataSourceType.B1_DB;
+
+  const progressText = () => {
+    if (!isAllDone) return importing ? Locale.label("run.importRunning", "Importing content...") : Locale.label("run.exportRunning", "Exporting content...");
+    if (hasError) return importing ? Locale.label("run.importErrors", "Import finished with errors") : Locale.label("run.exportErrors", "Export finished with errors");
+    return importing ? Locale.label("run.importDone", "Import complete") : Locale.label("run.exportDone", "Export complete");
+  };
+  const resultText = () => {
+    if (hasError) return importing ? Locale.label("run.importResultErrors", "Import Completed with Errors") : Locale.label("run.exportResultErrors", "Export Completed with Errors");
+    return importing ? Locale.label("run.importResult", "Import Complete!") : Locale.label("run.exportResult", "Export Complete!");
+  };
 
   const getExportSteps = () => {
 
@@ -111,16 +124,16 @@ export const TabRun = (props: Props) => {
         <Card sx={{ mt: 3 }}>
           <CardContent>
             <Typography variant="h3" sx={{ display: "flex", alignItems: "center", mb: 2 }}>
-              {verb} Progress
+              {importing ? Locale.label("run.importProgress", "Import Progress") : Locale.label("run.exportProgress", "Export Progress")}
             </Typography>
 
             <Box sx={{ mb: 2 }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
                 <Typography variant="body2" color="text.secondary">
-                  {isAllDone ? (hasError ? `${verb} finished with errors` : `${verb} complete`) : `${verb}ing content...`}
+                  {progressText()}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {completedCount}/{steps.length} steps ({progressPercent}%)
+                  {Locale.label("run.steps", "{done}/{total} steps ({percent}%)", { done: completedCount, total: steps.length, percent: progressPercent })}
                 </Typography>
               </Box>
               <LinearProgress
@@ -136,7 +149,7 @@ export const TabRun = (props: Props) => {
 
             {!isAllDone && (
               <Alert severity="info" sx={{ mt: 2 }}>
-                <strong>Please wait:</strong> This process may take some time. It is important that you do not close your browser until it has finished.
+                <strong>{Locale.label("run.pleaseWait", "Please wait:")}</strong> {Locale.label("run.keepOpen", "This process may take some time. It is important that you do not close your browser until it has finished.")}
               </Alert>
             )}
           </CardContent>
@@ -147,11 +160,12 @@ export const TabRun = (props: Props) => {
             <CardContent sx={{ textAlign: "center", py: 4 }}>
               <TaskAlt sx={{ fontSize: 56, color: hasError ? "warning.main" : "success.main", mb: 2 }} />
               <Typography variant="h5" gutterBottom sx={{ fontWeight: 600 }}>
-                {hasError ? `${verb} Completed with Errors` : `${verb} Complete!`}
+                {resultText()}
               </Typography>
               <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-                {completedCount} of {steps.length} steps completed successfully
-                {errorCount > 0 && `, ${errorCount} failed`}
+                {errorCount > 0
+                  ? Locale.label("run.stepsFailed", "{done} of {total} steps completed successfully, {failed} failed", { done: completedCount, total: steps.length, failed: errorCount })
+                  : Locale.label("run.stepsDone", "{done} of {total} steps completed successfully", { done: completedCount, total: steps.length })}
               </Typography>
               {props.exportError && (
                 <Alert severity="error" sx={{ mb: 2, textAlign: "left" }}>
@@ -160,63 +174,63 @@ export const TabRun = (props: Props) => {
               )}
               {props.dataExportSource !== DataSourceType.B1_DB && !hasError && (
                 <Typography variant="body2" color="text.secondary">
-                  Your file has been downloaded. Check your browser's downloads folder.
+                  {Locale.label("run.downloaded", "Your file has been downloaded. Check your browser's downloads folder.")}
                 </Typography>
               )}
               {props.dataExportSource === DataSourceType.B1_DB && !hasError && (
                 <Typography variant="body2" color="text.secondary">
-                  Writes finished. Check counts, relationships and giving before relying on these records.
+                  {Locale.label("run.written", "Writes finished. Check counts, relationships and giving before relying on these records.")}
                 </Typography>
               )}
 
               {props.dataExportSource === DataSourceType.B1_DB && props.batchId && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                  Review batch {props.batchId} in B1Admin → Settings → Batches. Some record types are tracked separately.
+                  {Locale.label("run.batch", "Review batch {batch} in B1Admin → Settings → Batches. Some record types are tracked separately.", { batch: props.batchId })}
                 </Typography>
               )}
 
               {props.dataExportSource === DataSourceType.B1_DB && !!props.undoCount && undoState === "idle" && (
                 <Box sx={{ mt: 3 }}>
                   <Button variant="outlined" color="error" startIcon={<Undo />} onClick={() => setConfirmUndo(true)}>
-                    Undo Import
+                    {Locale.label("run.undo", "Undo Import")}
                   </Button>
                   <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
-                    Deletes {props.undoCount - (props.mergeCount || 0)} tracked creates and restores {props.mergeCount || 0} profiles. Verify custom fields separately.
+                    {Locale.label("run.undoHelp", "Deletes {created} tracked creates and restores {merged} profiles. Verify custom fields separately.", { created: props.undoCount - (props.mergeCount || 0), merged: props.mergeCount || 0 })}
                   </Typography>
                 </Box>
               )}
 
               {undoFailures > 0 && (
                 <Alert severity="warning" sx={{ mt: 3 }}>
-                  B1 could not confirm undo for {undoFailures} records. Retry Undo Import to check only these records.
+                  {Locale.label("run.undoFailed", "B1 could not confirm undo for {count} records. Retry Undo Import to check only these records.", { count: undoFailures })}
                 </Alert>
               )}
               {undoState === "running" && (
                 <Box sx={{ mt: 3, maxWidth: 360, mx: "auto" }}>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                    Undoing import... {undoProgress.done}/{undoProgress.total}
+                    {Locale.label("run.undoing", "Undoing import... {done}/{total}", { done: undoProgress.done, total: undoProgress.total })}
                   </Typography>
                   <LinearProgress variant="determinate" value={undoProgress.total ? Math.round((undoProgress.done / undoProgress.total) * 100) : 0} sx={{ height: 8, borderRadius: 4 }} />
                 </Box>
               )}
 
               {undoState === "done" && (
-                <Alert severity="success" sx={{ mt: 3 }}>Import undone for tracked records. Check the database counts and any custom fields.</Alert>
+                <Alert severity="success" sx={{ mt: 3 }}>{Locale.label("run.undone", "Import undone for tracked records. Check the database counts and any custom fields.")}</Alert>
               )}
             </CardContent>
           </Card>
         )}
 
         <Dialog open={confirmUndo} onClose={() => setConfirmUndo(false)}>
-          <DialogTitle>Undo this import?</DialogTitle>
+          <DialogTitle>{Locale.label("run.undoTitle", "Undo this import?")}</DialogTitle>
           <DialogContent>
             <DialogContentText>
-              This deletes {props.undoCount - (props.mergeCount || 0)} created records and restores {props.mergeCount || 0} merged profiles. Continue only if they have not been edited or rolled back in B1Admin.
+              {Locale.label("run.undoConfirm", "This deletes {created} created records and restores {merged} merged profiles. Continue only if they have not been edited or rolled back in B1Admin.", { created: props.undoCount - (props.mergeCount || 0), merged: props.mergeCount || 0 })}
             </DialogContentText>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setConfirmUndo(false)}>Cancel</Button>
-            <Button onClick={runUndo} color="error" variant="contained">{props.mergeCount ? "Undo changes" : "Delete records"}</Button>
+            <Button onClick={() => setConfirmUndo(false)}>{Locale.label("run.cancel", "Cancel")}</Button>
+            <Button onClick={runUndo} color="error" variant="contained">{props.mergeCount ? Locale.label("run.undoChanges", "Undo changes") : Locale.label("run.deleteRecords", "Delete records")}</Button>
           </DialogActions>
         </Dialog>
       </>
@@ -226,7 +240,7 @@ export const TabRun = (props: Props) => {
   return (
     <Box>
       <Typography variant="h2" sx={{ mb: 0.5 }}>
-        {props.isExporting ? "Transfer in Progress" : "Transfer Results"}
+        {props.isExporting ? Locale.label("run.titleRunning", "Transfer in Progress") : Locale.label("run.titleDone", "Transfer Results")}
       </Typography>
       {props.dataExportSource && getExportSteps()}
     </Box>

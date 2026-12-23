@@ -11,6 +11,7 @@ import {
 import Papa from "papaparse";
 import { UploadHelper, type CsvRow } from "../UploadHelper";
 import { ContactInfoInterface, NameInterface } from "..";
+import { Locale } from "../Locale";
 
 // The CCB family id rides on the person only until households are assigned.
 type CcbPersonInterface = ImportPersonInterface & { ccbFamilyId?: string };
@@ -49,15 +50,15 @@ const readCCBCsv = async (file: File): Promise<ImportDataInterface> => {
     const text = archive ? await archive.file(name).async("string") : await file.text();
     const parsed = Papa.parse<CsvRow>(text, { header: true, skipEmptyLines: "greedy" });
     if (!parsed.data.length) continue;
-    if (parsed.errors.length) throw new Error(name + " has malformed columns.");
+    if (parsed.errors.length) throw new Error(Locale.label("errors.malformedFile", "{file} has malformed columns.", { file: name }));
     const columns = Object.keys(parsed.data[0]).map(c => c.toLowerCase());
     if (columns.some(c => ["amount", "total", "transaction date", "coa category"].includes(c))) {
       loadDonations(parsed.data, people, batches, funds, donations, fundDonations);
     } else if (columns.some(c => /^(first|last)[ _]?name$/.test(c))) loadPeople(parsed.data, people, households);
-    else throw new Error("Expected a CCB people or giving export.");
+    else throw new Error(Locale.label("errors.ccbExport", "Expected a CCB people or giving export."));
   }
 
-  if (!people.length && !donations.length && !groups.length) throw new Error("No recognized records found.");
+  if (!people.length && !donations.length && !groups.length) throw new Error(Locale.label("errors.noRecords", "No recognized records found."));
   return {
     people,
     households,
@@ -105,7 +106,7 @@ const loadPeople = (data: CsvRow[], people: ImportPersonInterface[], households:
     const row = data[i];
     const firstName = getCol(row, "First Name", "first_name", "FirstName");
     const lastName = getCol(row, "Last Name", "last_name", "LastName");
-    if (!lastName && !firstName) throw new Error("Missing name at people row " + (i + 1));
+    if (!lastName && !firstName) throw new Error(Locale.label("errors.missingPeopleName", "Missing name at people row {row}", { row: i + 1 }));
 
     const p = {
       importKey: getCol(row, "Individual ID", "individual_id", "ID", "Person ID") || (i + 1).toString(),
@@ -152,7 +153,7 @@ const loadDonations = (data: CsvRow[], people: ImportPersonInterface[], batches:
 
     const dateStr = getCol(row, "Transaction Date", "Date", "date", "Received Date");
     const donationDate = new Date(dateStr || "");
-    if (!Number.isFinite(donationDate.getTime())) throw new Error("Invalid giving date at data row " + (i + 1));
+    if (!Number.isFinite(donationDate.getTime())) throw new Error(Locale.label("errors.givingDate", "Invalid giving date at data row {row}", { row: i + 1 }));
     const batchName = getCol(row, "Batch", "batch", "Batch Name") || "CCB Import";
     const fundName = getCol(row, "Fund", "COA Category", "fund", "Fund Name", "Category") || "General";
     const method = getCol(row, "Payment Type", "Method", "method", "Type");

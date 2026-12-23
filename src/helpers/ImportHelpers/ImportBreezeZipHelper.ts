@@ -10,6 +10,7 @@ import {
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
 } from "../ImportHelper";
 import { ContactInfoInterface, NameInterface } from "..";
+import { Locale } from "../Locale";
 
 const readBreezeZip = async (file: File): Promise<ImportDataInterface> => {
   const people: ImportPersonInterface[] = [];
@@ -40,13 +41,13 @@ const readBreezeZip = async (file: File): Promise<ImportDataInterface> => {
   const peopleFile = workbook("people");
   const tagsFile = workbook("tags");
   const givingFile = workbook("giving");
-  if (!peopleFile) throw new Error("The Breeze ZIP is missing its people spreadsheet.");
+  if (!peopleFile) throw new Error(Locale.label("errors.breezePeople", "The Breeze ZIP is missing its people spreadsheet."));
   loadPeople(await UploadHelper.readXlsx(await peopleFile.async("arraybuffer")), people, households);
   if (tagsFile) loadGroups(await UploadHelper.readXlsx(await tagsFile.async("arraybuffer")), groups, groupMembers);
   if (givingFile) {
     const sheets = await UploadHelper.readXlsx(await givingFile.async("arraybuffer"));
     if (!sheets["Total Contributions"] && sheets["Sheet One"]) sheets["Total Contributions"] = sheets["Sheet One"];
-    if (!sheets["Total Contributions"]) throw new Error("The Breeze giving spreadsheet is missing Total Contributions.");
+    if (!sheets["Total Contributions"]) throw new Error(Locale.label("errors.breezeGiving", "The Breeze giving spreadsheet is missing Total Contributions."));
     loadDonations(sheets, people, batches, funds, donations, fundDonations);
   }
 
@@ -104,7 +105,7 @@ interface BreezeGivingRow { Amount?: string, Batch?: string, Date?: string, "Fun
 const loadDonations = (data: Record<string, SheetRow[]>, people: ImportPersonInterface[], batches: ImportDonationBatchInterface[], funds: ImportFundInterface[], donations: ImportDonationInterface[], fundDonations: ImportFundDonationInterface[]) => {
   for (let i = 0; i < data["Total Contributions"].length; i++) {
     const d = data["Total Contributions"][i] as BreezeGivingRow;
-    if (d.Amount === undefined) throw new Error("Missing giving amount at data row " + (i + 1));
+    if (d.Amount === undefined) throw new Error(Locale.label("errors.missingAmount", "Missing giving amount at data row {row}", { row: i + 1 }));
     const batch = ImportHelper.getOrCreateBatch(batches, d.Batch, new Date(d.Date));
     const fund = ImportHelper.getOrCreateFund(funds, d["Fund(s)"]);
     const donation = { importKey: (donations.length + 1).toString(), batchKey: batch.importKey, personKey: String(d["Person ID"] ?? ""), personId: d["Person ID"], donationDate: new Date(d.Date).toISOString(), amount: amountAt(d.Amount, i), method: d["Method ID"], notes: d.Note ?? "", fund: fund, fundKey: fund.importKey } as ImportDonationInterface;

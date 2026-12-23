@@ -15,6 +15,7 @@ import {
   , ImportCampaignInterface, ImportPledgeInterface, ImportNoteInterface
   , ImportRecurringGiftInterface, ImportRecurringGiftFundInterface
 } from "../ImportHelper";
+import { Locale } from "../Locale";
 
 // Rows the Api returns for custom person field values, household pickup contacts and saved lists.
 interface PersonFieldValueRow { personId?: string, value?: string }
@@ -26,7 +27,7 @@ type ListRow = Omit<ImportListInterface, "importKey">;
 const getRows = async <T>(path: string, api: ApiListType): Promise<T[]> => {
   const rows = await ApiHelper.get(path, api);
   if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
-    throw new Error(`Invalid response from ${api} ${path}. Expected a list of records.`);
+    throw new Error(Locale.label("errors.invalidList", "Invalid response from {source}. Expected a list of records.", { source: api + " " + path }));
   }
   return rows;
 };
@@ -279,7 +280,7 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     do {
       const path = `/conversations/notes/feed?section=people&limit=${NOTES_PER_PAGE}` + (cursor ? "&before=" + encodeURIComponent(cursor) : "");
       const page: { notes?: NoteRow[], cursor?: string } = await ApiHelper.get(path, "MessagingApi");
-      if (!Array.isArray(page?.notes)) throw new Error("Invalid response from MessagingApi " + path);
+      if (!Array.isArray(page?.notes)) throw new Error(Locale.label("errors.invalidResponse", "Invalid response from {source}", { source: "MessagingApi " + path }));
       page.notes.forEach(n => notes.push({
         importKey: n.messageId,
         personKey: n.contentId,
@@ -300,7 +301,7 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
         const messages = await getRows<{ id?: string, content?: string }>("/messages/conversation/" + thread, "MessagingApi");
         const full = new Map(messages.map(m => [m.id, m.content]));
         notes.filter(n => n.threadId === thread && n.content.length > NOTE_PREVIEW_LENGTH).forEach(n => {
-          if (!full.has(n.importKey)) throw new Error("A note changed while it was being read. Try again.");
+          if (!full.has(n.importKey)) throw new Error(Locale.label("errors.noteChanged", "A note changed while it was being read. Try again."));
           n.content = full.get(n.importKey);
         });
       }
