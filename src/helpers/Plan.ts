@@ -106,7 +106,53 @@ export function subset(data: Data, keep: Set<string>, campus?: string): Data {
   };
 }
 
-export function planFor(data: Data, decisions: Decisions) {
+// An incoming family whose linked people already belong to several B1 households.
+export interface SplitFamily { key: string, name: string, options: { householdId: string, people: string[] }[] }
+
+// Where each incoming family with linked people belongs: new relatives and pickup contacts follow the linked person.
+function joinHouseholds(data: Data, linked: Map<string, Person>, choices: Map<string, string>) {
+  const joined = new Map<string, string>();
+  const splits: SplitFamily[] = [];
+  const errors: string[] = [];
+  const families = new Map<string, Person[]>();
+  for (const p of data.people) {
+    if (!p.householdKey) continue;
+    if (!families.has(p.householdKey)) families.set(p.householdKey, []);
+    families.get(p.householdKey).push(p);
+  }
+  for (const [key, members] of families) {
+    if (!members.some(p => linked.has(p.importKey))) continue;
+    const hasPickups = !!data.householdPickupPeople?.some(p => p.householdKey === key);
+    const hasNewPeople = members.some(p => !linked.has(p.importKey));
+    if (!hasPickups && !hasNewPeople) continue;
+    const options = new Map<string, string[]>();
+    for (const p of members) {
+      const existing = linked.get(p.importKey);
+      if (!existing?.householdId) continue;
+      if (!options.has(existing.householdId)) options.set(existing.householdId, []);
+      options.get(existing.householdId).push(display(existing));
+    }
+    const name = data.households.find(h => h.importKey === key)?.name || members[0].name?.last || display(members[0]);
+    if (options.size === 1) joined.set(key, [...options.keys()][0]);
+    else if (options.size > 1) {
+      splits.push({ key, name, options: Array.from(options, ([householdId, people]) => ({ householdId, people })) });
+      const choice = choices.get(key);
+      if (options.has(choice)) joined.set(key, choice);
+      else errors.push("Choose a B1 household for the " + name + " family");
+    } else if (!hasNewPeople) errors.push("The " + name + " family has pickup contacts, but its linked people have no B1 household. Add them to a household in B1 or keep both");
+  }
+  return { joined, splits, errors };
+}
+
+// Nobody barred in B1 becomes trusted through an import, and a contact B1 already has is not added twice.
+function newPickups(incoming: Data["householdPickupPeople"], joined: Map<string, string>, existing: Data["householdPickupPeople"]) {
+  return incoming?.filter(p => {
+    const householdId = joined.get(p.householdKey);
+    return !householdId || !existing?.some(e => (e.householdId || e.householdKey) === householdId && norm(e.name) === norm(p.name) && (e.status === "notAuthorized" || e.status === (p.status || "trusted")));
+  });
+}
+
+export function planFor(data: Data, decisions: Decisions, householdChoices = new Map<string, string>(), existingPickups: Data["householdPickupPeople"] = []) {
   const skipped = new Set<string>();
   const linked = new Map<string, Person>();
   const updates: Person[] = [];
@@ -127,15 +173,17 @@ export function planFor(data: Data, decisions: Decisions) {
   const people = selected.people.filter(p => !linked.has(p.importKey));
   const retained = new Set(people.map(p => p.householdKey));
   const removed = new Set(selected.people.filter(p => linked.has(p.importKey) && !retained.has(p.householdKey)).map(p => p.householdKey));
-  const households = selected.households.filter(h => !removed.has(h.importKey));
+  const { joined, splits, errors: householdErrors } = joinHouseholds(selected, linked, householdChoices);
+  errors.push(...householdErrors);
+  const households = selected.households.filter(h => !removed.has(h.importKey) && !joined.has(h.importKey));
   const prepared = {
     ...selected,
     people,
     households,
-    householdPickupPeople: selected.householdPickupPeople?.filter(p => !removed.has(p.householdKey)),
+    householdPickupPeople: newPickups(selected.householdPickupPeople?.filter(p => !removed.has(p.householdKey) || joined.has(p.householdKey)), joined, existingPickups),
     personFieldValues: selected.personFieldValues?.filter(v => !linked.has(v.personKey))
   };
-  return { prepared, linked, updates, errors, selected, skipped };
+  return { prepared, linked, updates, errors, selected, skipped, joined, splits };
 }
 
 export function preflight(data: Data) {

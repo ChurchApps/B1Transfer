@@ -38,7 +38,7 @@ export function MatchReview({ incoming, existing, choices, change }: {
     <Alert severity="warning">{matches.length} possible matches. By default each incoming person creates a separate record. Check shared family contacts and birthdays before linking.</Alert>
     <details>
       <summary>Review possible duplicates</summary>
-      <Typography sx={{ my: 1 }}>Link keeps the B1 profile and household. Merge also fills missing phone, email and birthday fields.
+      <Typography sx={{ my: 1 }}>Link keeps the B1 profile and household, and new relatives and pickup contacts join that household. Merge also fills missing phone, email and birthday fields.
             Both omit incoming custom field values for that person. Skip excludes their related records, including gifts. Undo checks that merged fields have not changed before restoring them.</Typography>
       <Stack direction="row" flexWrap="wrap" gap={1}>
         <TextField label="Find incoming person" size="small" value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} />
