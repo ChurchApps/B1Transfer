@@ -1,10 +1,11 @@
 import React from "react";
 import { Box, Card, CardActionArea, Stack, SvgIconProps, Typography } from "@mui/material";
-import { Storage, FolderZip, Air, EventNote, GridOn, Paid, Groups } from "@mui/icons-material";
+import { Storage, FolderZip, Air, EventNote, GridOn, Paid, Groups, SaveAlt } from "@mui/icons-material";
 import { DataSourceType } from "../types";
 
 const ICONS: Record<string, React.ReactElement<SvgIconProps>> = {
   [DataSourceType.B1_DB]: <Storage />,
+  [DataSourceType.B1_SQLITE]: <SaveAlt />,
   [DataSourceType.B1_ZIP]: <FolderZip />,
   [DataSourceType.BREEZE_ZIP]: <Air />,
   [DataSourceType.PLANNING_CENTER_ZIP]: <EventNote />,

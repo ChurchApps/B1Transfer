@@ -5,6 +5,7 @@ import { CloudUpload } from "@mui/icons-material";
 import { ImportDataInterface } from "../helpers/ImportHelper";
 import { DataSourceType, FieldMapping as FieldMappingType } from "../types";
 import UserContext from "../UserContext";
+import readB1Sqlite from "../helpers/ImportHelpers/ImportB1SqliteHelper";
 import readB1Zip from "../helpers/ImportHelpers/ImportB1ZipHelper";
 import getB1Data from "../helpers/ImportHelpers/ImportB1DbHelper";
 import readBreezeZip from "../helpers/ImportHelpers/ImportBreezeZipHelper";
@@ -18,7 +19,8 @@ import { FormatSelector, FormatOption } from "./FormatSelector";
 import Papa from "papaparse";
 
 const guides: Record<string, string> = {
-  [DataSourceType.B1_ZIP]: "Use a B1 export ZIP. Keep CSV filenames and the photos folder intact. Review every category before restoring.",
+  [DataSourceType.B1_SQLITE]: "Use the .sqlite file from a B1 Backup export. Review every category before restoring.",
+  [DataSourceType.B1_ZIP]: "For ZIP files exported before B1 backups became a single .sqlite file. They have no notes, campaigns, pledges or recurring gifts. Keep CSV filenames and the photos folder intact. Review every category before restoring.",
   [DataSourceType.BREEZE_ZIP]: "Export people to Excel. Include tags and giving workbooks if needed. Keep people, tags and giving in their respective filenames and zip the workbooks together.",
   [DataSourceType.PLANNING_CENTER_ZIP]: "Export a People list as CSV. Include Person ID, First Name, Last Name, Household ID and Household Name. Missing household IDs create separate families. Only people and households are read.",
   [DataSourceType.TITHELY_CSV]: "Upload a ZIP with people.csv, giving.csv and optional groups.csv, or choose a people or giving CSV. For combined data, use an Excel workbook with People, Giving and Groups sheets. Preserve person IDs.",
@@ -28,11 +30,12 @@ const guides: Record<string, string> = {
 
 const primaryFormats: FormatOption[] = [
   { value: DataSourceType.B1_DB, label: "B1 Database", description: "Read directly from your hosted B1 data" },
-  { value: DataSourceType.B1_ZIP, label: "B1 Import Zip", description: "Restore a B1 transfer archive" },
+  { value: DataSourceType.B1_SQLITE, label: "B1 Backup", description: "Restore a .sqlite backup file" },
   { value: DataSourceType.CUSTOM_CSV, label: "Custom CSV / Excel", description: "Map your own spreadsheet columns" }
 ];
 
 const otherFormats: FormatOption[] = [
+  { value: DataSourceType.B1_ZIP, label: "B1 Import Zip", description: "Older B1 exports and CSV files in a ZIP" },
   { value: DataSourceType.BREEZE_ZIP, label: "Breeze Import Zip", description: "People, tags and giving workbooks" },
   { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: "People and households · CSV or ZIP" },
   { value: DataSourceType.TITHELY_CSV, label: "Tithe.ly CSV", description: "People, groups and giving · CSV, Excel or ZIP" },
@@ -127,6 +130,10 @@ export const TabSource = (props: Props) => {
     try {
       let importData: ImportDataInterface;
       switch (source) {
+        case DataSourceType.B1_SQLITE: {
+          importData = await readB1Sqlite(file);
+          break;
+        }
         case DataSourceType.B1_ZIP: {
           importData = await readB1Zip(file);
           break;
@@ -155,7 +162,7 @@ export const TabSource = (props: Props) => {
     } catch (e) {
       props.setActiveTab("step1");
       const message = e instanceof Error ? e.message : "Unknown error";
-      setParseError(`Failed to parse file: ${message}. Please check that you selected the correct file format.`);
+      setParseError(source === DataSourceType.B1_SQLITE ? message : `Failed to parse file: ${message}. Please check that you selected the correct file format.`);
     }
   }, [props.dataImportSource]);
 
@@ -180,7 +187,7 @@ export const TabSource = (props: Props) => {
     setParseError(null);
     props.setImportData(null);
     try {
-      const importData: ImportDataInterface = await getB1Data();
+      const importData: ImportDataInterface = await getB1Data({ source: true });
       props.setImportData(importData);
     } catch (e) {
       props.setActiveTab("step1");
@@ -247,7 +254,7 @@ export const TabSource = (props: Props) => {
           <Box sx={{ maxWidth: "100%" }}>
             <Button variant="contained" component="label" startIcon={<CloudUpload />} disabled={detecting}>
               {detecting ? "Checking file…" : "Detect format from file"}
-              <input hidden type="file" accept=".zip,.csv,.xlsx,.xls" onChange={event => {
+              <input hidden type="file" accept=".sqlite,.sqlite3,.db,.zip,.csv,.xlsx,.xls" onChange={event => {
                 const file = event.target.files?.[0];
                 if (file) void suggestFormat(file);
                 event.target.value = "";
@@ -285,7 +292,7 @@ export const TabSource = (props: Props) => {
       <FormatSelector options={primaryFormats} value={props.dataImportSource} onSelect={handleImportSelection} />
 
       <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1.5, mt: 1 }}>
-        Other platforms
+        Older B1 exports and other platforms
       </Typography>
       <FormatSelector options={otherFormats} value={props.dataImportSource} onSelect={handleImportSelection} />
 
@@ -296,7 +303,7 @@ export const TabSource = (props: Props) => {
 
       {(props.dataImportSource && inputIsFile && props.importData == null && !showMapping) && (
         <Box sx={{ mt: 2 }}>
-          <input ref={inputRef} style={{ display: "none" }} type="file" onChange={handleDisplayFileDetails} accept=".zip,.csv,.xlsx,.xls" />
+          <input ref={inputRef} style={{ display: "none" }} type="file" onChange={handleDisplayFileDetails} accept=".sqlite,.sqlite3,.db,.zip,.csv,.xlsx,.xls" />
           <Box
             onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}

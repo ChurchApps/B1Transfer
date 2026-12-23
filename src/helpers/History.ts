@@ -10,6 +10,7 @@ export function read(): Entry[] {
 }
 const label = (format: string) => ({
   [Format.B1_DB]: "B1 Database",
+  [Format.B1_SQLITE]: "B1 Backup",
   [Format.B1_ZIP]: "B1 ZIP",
   [Format.TITHELY_CSV]: "Tithe.ly",
   [Format.CCB_CSV]: "CCB",

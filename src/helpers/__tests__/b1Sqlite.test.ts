@@ -11,6 +11,7 @@ import { countRows } from "../MigrationReview";
 import { giving } from "../Giving";
 import { preflight } from "../Plan";
 import type { ImportDataInterface } from "../ImportHelper";
+import readB1Zip from "../ImportHelpers/ImportB1ZipHelper";
 import { sampleChurch, SAMPLE_PHOTO } from "./sampleData";
 
 // The browser runs BackupFile in a worker. Here the same class runs directly.
@@ -117,4 +118,29 @@ test("deploy/backup-format.md describes every table and column", () => {
     assert.ok(row, table.name);
     for (const column of Object.keys(table.columns)) assert.ok(row.includes("`" + column + "`"), table.name + "." + column);
   }
+});
+
+const OLD_ZIP = "tests/fixtures/b1-export-last.zip";
+test("a ZIP from the last B1 ZIP export still loads and converts to a backup without losses", async () => {
+  const old = await readB1Zip(new Uint8Array(fs.readFileSync(OLD_ZIP)) as unknown as File);
+  const { campaigns: _c, pledges: _p, recurringGifts: _r, recurringGiftFunds: _f, notes: _n, ...expected } = countRows(sampleChurch());
+  assert.deepEqual(countRows(old), expected);
+  assert.deepEqual(old.notices, []);
+  assert.equal(old.people[0].photo, SAMPLE_PHOTO);
+  assert.deepEqual(old.fundDonations.map(f => f.amount), [60.05, 40.05, 5]);
+  const result = await readB1Sqlite(await build(old));
+  const counts = countRows(result);
+  for (const [key, count] of Object.entries(expected)) assert.equal(counts[key], count, key);
+  assert.deepEqual(giving(result), giving(old));
+  assert.ok(result.people[0].photo);
+  assert.equal(result.households[0].name, "O'Brien");
+});
+
+test("a fund key matching a different fund's database ID still selects the keyed fund", async () => {
+  const data = await readB1Zip(new Uint8Array(fs.readFileSync(OLD_ZIP)) as unknown as File);
+  data.funds[0].id = "99";
+  data.funds[1].id = data.funds[0].importKey;
+  data.donations[0].id = "posted";
+  const result = await readB1Sqlite(await build(data));
+  assert.deepEqual(result.fundDonations.map(f => [result.funds.find(x => x.importKey === f.fundKey).name, f.amount]), [["General", 60.05], ["Building", 40.05], ["General", 5]]);
 });

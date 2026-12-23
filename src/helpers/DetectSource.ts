@@ -3,6 +3,7 @@ import { DataSourceType as Source } from "../types";
 
 export async function detectSource(file: File): Promise<Source> {
   if (/\.xlsx?$/i.test(file.name)) return Source.CUSTOM_CSV;
+  if (/\.(sqlite3?|db)$/i.test(file.name)) return Source.B1_SQLITE;
   if (/\.csv$/i.test(file.name)) {
     const header = Papa.parse<string[]>(await file.slice(0, 65536).text(), { preview: 1, skipEmptyLines: true }).data[0] || [];
     const has = (...keys: string[]) => keys.every(key => header.includes(key));

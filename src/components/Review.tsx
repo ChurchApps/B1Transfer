@@ -5,8 +5,9 @@ import { candidates, display, preflight, subset } from "../helpers/Plan";
 import { giving } from "../helpers/Giving";
 import { NAMETAG_NOTES_LENGTH, type ImportDataInterface as Data } from "../helpers/ImportHelper";
 import { UploadHelper } from "../helpers/UploadHelper";
-import { buildB1ZipFiles } from "../helpers/ExportHelpers/ExportB1ZipHelper";
-import readB1Zip from "../helpers/ImportHelpers/ImportB1ZipHelper";
+import { buildB1Sqlite } from "../helpers/ExportHelpers/ExportB1SqliteHelper";
+import readB1Sqlite, { releasePhotos } from "../helpers/ImportHelpers/ImportB1SqliteHelper";
+import { Omissions, RecurringGiftNotice } from "./BackupNotices";
 import { countRows, reconcile } from "../helpers/MigrationReview";
 import { DataSourceType } from "../types";
 
@@ -37,12 +38,9 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
     setFailure("");
     setTrial(undefined);
     try {
-      const { default: JSZip } = await import("jszip");
-      const zip = new JSZip();
-      const files = await buildB1ZipFiles(structuredClone(data), () => {});
-      for (const file of files) zip.file(file.name, file.contents);
-      const file = new File([await zip.generateAsync({ type: "arraybuffer" })], "B1-rehearsal.zip", { type: "application/zip" });
-      const restored = await readB1Zip(file);
+      const file = new File([await buildB1Sqlite(data, () => {})], "B1-rehearsal.sqlite");
+      const restored = await readB1Sqlite(file);
+      releasePhotos(restored);
       const differences = reconcile({ before: {}, selected: countRows(data), started: "" }, countRows(restored)).filter(r => r.difference).map(r => r.category + " changed by " + r.difference);
       const totals = giving(restored).totals;
       for (const key of new Set([...Object.keys(ledger.totals), ...Object.keys(totals)])) {
@@ -50,7 +48,7 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
       }
       setTrial({ file, issues: [...differences, ...preflight(restored)] });
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "Could not reopen archive");
+      setFailure(error instanceof Error ? error.message : "Could not reopen the backup");
     } finally { setBusy(false); }
   }
 
@@ -67,6 +65,8 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
       {!!duplicates.length && " " + duplicates.length + " people have possible matches in this source."}
       {[...issues, ...(data.notices || [])].slice(0, 12).map((issue, i) => <div key={i}>{issue}</div>)}
     </Alert>
+    <Omissions items={data.omissions} fromB1={source === DataSourceType.B1_DB} />
+    {source !== DataSourceType.B1_DB && <RecurringGiftNotice count={data.recurringGifts?.length} />}
     {!!longNotes.length && <Alert severity="warning" sx={{ mt: 1 }} data-testid="long-notes">
       {longNotes.length} name tag {longNotes.length === 1 ? "note is" : "notes are"} longer than {NAMETAG_NOTES_LENGTH} characters. B1 will cut off the end, which may hide an allergy on the label. Shorten them in the source file, or edit these people in B1 after the import.
       <details><summary>Show what will be saved</summary>
@@ -121,14 +121,14 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
       </details>
     </Box>
     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ mt: 1 }}>
-      <Button startIcon={<FactCheckOutlined />} variant="outlined" disabled={busy || !!issues.length} onClick={test}>{busy ? "Testing archive…" : "Test B1 archive"}</Button>
-      <Typography variant="body2" color="text.secondary">Write and reopen a ZIP locally to compare counts and giving.</Typography>
+      <Button startIcon={<FactCheckOutlined />} variant="outlined" disabled={busy || !!issues.length} onClick={test}>{busy ? "Testing backup…" : "Test B1 backup"}</Button>
+      <Typography variant="body2" color="text.secondary">Write and reopen a backup file locally to compare counts and giving.</Typography>
     </Stack>
     {failure && <Alert severity="error">{failure}</Alert>}
     {trial && <Alert severity={trial.issues.length ? "warning" : "success"} sx={{ mt: 1 }}>
       {trial.issues.length ? trial.issues.length + " differences. " + trial.issues.slice(0, 10).join(". ") : "Counts and giving agree after reopening. Check individual fields in a test church."}
-      <Button startIcon={<ArchiveOutlined />} onClick={() => UploadHelper.saveBlob(trial.file, trial.file.name)}>Download test archive</Button>
+      <Button startIcon={<ArchiveOutlined />} onClick={() => UploadHelper.saveBlob(trial.file, trial.file.name)}>Download test backup</Button>
     </Alert>}
-    {source !== DataSourceType.B1_DB && <Typography variant="caption" color="text.secondary">For a database rehearsal, load this archive in the separate local SQLite test church before applying it to B1.</Typography>}
+    {source !== DataSourceType.B1_DB && <Typography variant="caption" color="text.secondary">For a database rehearsal, load this file in the separate local SQLite test church before applying it to B1.</Typography>}
   </Box>;
 }

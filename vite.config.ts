@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => ({
     port: 3102,
     open: true
   },
+  // SQLite finds its .wasm next to its own module, which pre-bundling would move.
+  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
+  worker: { format: "es" },
   build: {
     outDir: "build",
     sourcemap: loadEnv(mode, process.cwd()).VITE_API_BASE_URL === undefined
