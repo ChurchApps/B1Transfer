@@ -52,7 +52,7 @@ export function comparePeople(incoming: Data["people"], existing: Data["people"]
 }
 
 export const countRows = (data: Data): Record<string, number> => Object.fromEntries(
-  Object.entries(data).filter(([key, rows]) => key !== "notices" && key !== "ignoredColumns" && Array.isArray(rows)).map(([key, rows]) => [key, rows.length])
+  Object.entries(data).filter(([key, rows]) => key !== "notices" && key !== "ignoredColumns" && key !== "omissions" && Array.isArray(rows)).map(([key, rows]) => [key, rows.length])
 );
 export interface Snapshot {
   before: Record<string, number>;

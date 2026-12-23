@@ -42,7 +42,7 @@ export const sampleChurch = () => ({
   funds: [{ id: "f1", importKey: "f1", name: "General", taxDeductible: true, visible: true }, { id: "f2", importKey: "f2", name: "Building", taxDeductible: false, visible: false }],
   batches: [{ id: "b1", importKey: "b1", name: "Sunday", batchDate: "2026-03-08" }],
   donations: [
-    { id: "d1", importKey: "d1", batchId: "b1", personId: "p1", donationDate: "2026-03-08", amount: 100.1, currency: "usd", method: "Check", methodDetails: "1001", notes: "Thanks", status: "complete", transactionId: "t1" },
+    { id: "d1", importKey: "d1", batchId: "b1", personId: "p1", donationDate: "2026-03-08", amount: 100.1, currency: "usd", method: "Check", methodDetails: "1001", notes: "Thanks", memo: "Memo", status: "complete", transactionId: "t1" },
     { id: "d2", importKey: "d2", batchId: "b1", donationDate: "2026-03-08", amount: 5, method: "Cash", status: "complete" }
   ],
   fundDonations: [{ id: "fd1", donationId: "d1", fundId: "f1", amount: 60.05 }, { id: "fd2", donationId: "d1", fundId: "f2", amount: 40.05 }, { id: "fd3", donationId: "d2", fundId: "f1", amount: 5 }],
@@ -56,5 +56,14 @@ export const sampleChurch = () => ({
   personFields: [{ id: "pf1", importKey: "pf1", name: "T-Shirt", fieldType: "Textbox", sort: 1 }],
   personFieldValues: [{ personKey: "p1", fieldName: "T-Shirt", value: "007" }],
   householdPickupPeople: [{ importKey: "hp1", householdKey: "h1", name: "Gran", relationship: "Grandparent", status: "trusted", notes: "Red car" }, { importKey: "hp2", householdKey: "h1", name: "Bob", status: "notAuthorized" }],
-  lists: [{ id: "l1", importKey: "l1", name: "Choir", scope: "org", autoRefresh: true, rules: { conditions: [{ provider: "group", entityId: "g2" }] }, actions: [{ groupId: "g1" }] }]
+  lists: [{ id: "l1", importKey: "l1", name: "Choir", scope: "org", autoRefresh: true, rules: { conditions: [{ provider: "group", entityId: "g2" }] }, actions: [{ groupId: "g1" }] }],
+  campaigns: [{ importKey: "ca1", fundKey: "f2", name: "New roof", description: "Phase 1", goalAmount: 5000.5, startDate: "2026-01-01", endDate: "2026-12-31", showPublic: true, allowSelfPledge: false }],
+  pledges: [{ importKey: "pl1", campaignKey: "ca1", personKey: "p1", amount: 250.25 }],
+  recurringGifts: [{ importKey: "sub_1", personKey: "p1", provider: "stripe", customerId: "cus_1", currency: "usd" }],
+  recurringGiftFunds: [{ recurringGiftKey: "sub_1", fundKey: "f1", amount: 20 }],
+  notes: [
+    { importKey: "n1", personKey: "p1", threadId: "t1", confidential: false, author: "Jane Doe", timeSent: "2025-03-04T15:00:00.000Z", content: "First visit\nVery kind" },
+    { importKey: "n2", personKey: "p1", threadId: "t1", confidential: false, author: "Sam Roe", timeSent: "2025-04-04T15:00:00.000Z", content: "Called" },
+    { importKey: "n3", personKey: "p1", threadId: "t2", confidential: true, author: "Jane Doe", timeSent: "2025-05-04T15:00:00.000Z", content: "Private" }
+  ]
 }) as unknown as ImportDataInterface;
