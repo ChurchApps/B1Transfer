@@ -2,8 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { backup, BackupConnection } from "../Backup";
-import { BackupFile, DAMAGED, NOT_A_BACKUP, TOO_NEW } from "../Backup/BackupFile";
+import { DAMAGED, NOT_A_BACKUP, TOO_NEW } from "../Backup/BackupFile";
 import { ALL_TABLES, FORMAT_VERSION, TABLES } from "../Backup/schema";
 import { buildB1Sqlite } from "../ExportHelpers/ExportB1SqliteHelper";
 import readB1Sqlite from "../ImportHelpers/ImportB1SqliteHelper";
@@ -13,13 +12,9 @@ import { preflight } from "../Plan";
 import type { ImportDataInterface } from "../ImportHelper";
 import readB1Zip from "../ImportHelpers/ImportB1ZipHelper";
 import { sampleChurch, SAMPLE_PHOTO } from "./sampleData";
+import { runBackupsInProcess } from "./runBackupsInProcess";
 
-// The browser runs BackupFile in a worker. Here the same class runs directly.
-backup.open = () => {
-  const file = BackupFile.start();
-  return Object.fromEntries(["create", "insert", "finish", "load", "read", "close"].map(method =>
-    [method, async (...args: unknown[]) => (await file as unknown as Record<string, (...a: unknown[]) => unknown>)[method](...args)])) as unknown as BackupConnection;
-};
+runBackupsInProcess();
 
 const build = (data = sampleChurch()) => buildB1Sqlite(data, () => {}, "Grace");
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));

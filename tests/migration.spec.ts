@@ -45,7 +45,7 @@ test("CCB people and gifts rehearse locally, and unsupported categories cannot r
   await page.getByText("CCB / Pushpay CSV", { exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({ name: "sample.zip", mimeType: "application/zip", buffer: await zip.generateAsync({ type: "nodebuffer" }) });
   await expect(page.getByText(/Giving summary/)).toContainText("45.29");
-  await page.getByRole("button", { name: "Test B1 archive" }).click();
+  await page.getByRole("button", { name: "Test B1 backup" }).click();
   await expect(page.getByText(/Counts and giving agree/)).toBeVisible();
   await page.getByText("Continue to Destination").click();
   await page.getByText("Planning Center Zip", { exact: true }).click();

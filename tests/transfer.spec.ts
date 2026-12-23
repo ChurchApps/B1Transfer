@@ -2,13 +2,12 @@ import { test, expect, type Page } from "@playwright/test";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import JSZip from "jszip";
-import Papa from "papaparse";
+import { DatabaseSync } from "node:sqlite";
 import { getCounts } from "./helpers/api";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(__dirname, ".tmp");
-const ZIP_PATH = path.join(TMP, "b1-export.zip");
+const BACKUP_PATH = path.join(TMP, "b1-export.sqlite");
 
 fs.mkdirSync(TMP, { recursive: true });
 
@@ -35,11 +34,6 @@ async function selectDestination(page: Page, optionName: string | RegExp) {
   await page.getByText(optionName, { exact: typeof optionName === "string" }).first().click();
 }
 
-function csvRowCount(content: string): number {
-  const parsed = Papa.parse(content.trim(), { header: true, skipEmptyLines: true });
-  return (parsed.data as any[]).length;
-}
-
 test.describe.configure({ mode: "serial" });
 
 test.describe("B1Transfer data transfer", () => {
@@ -54,7 +48,7 @@ test.describe("B1Transfer data transfer", () => {
     await expect(page.getByText("Visitor Information Card")).toBeVisible();
   });
 
-  test("exports the B1 database to a zip with every category intact", async ({ page, request }) => {
+  test("exports the B1 database to one backup file with every category intact", async ({ page, request }) => {
     const counts = await getCounts(request);
     expect(counts.questions).toBeGreaterThan(0); // sanity: demo has questions to export
 
@@ -62,25 +56,31 @@ test.describe("B1Transfer data transfer", () => {
     await selectSource(page, "B1 Database");
     await page.getByRole("button", { name: "Continue to Destination" }).click({ timeout: 60000 });
 
-    await selectDestination(page, "B1 Export Zip");
+    await selectDestination(page, "B1 Backup");
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 120000 }),
       page.getByRole("button", { name: "Start Export" }).click()
     ]);
-    await download.saveAs(ZIP_PATH);
+    await download.saveAs(BACKUP_PATH);
 
-    const zip = await JSZip.loadAsync(fs.readFileSync(ZIP_PATH));
-    const read = async (name: string) => csvRowCount(await zip.file(name)!.async("string"));
-
-    // Each exported CSV must carry the full count the live DB reports.
-    expect(await read("people.csv")).toBe(counts.people);
-    expect(await read("groupmembers.csv")).toBe(counts.groupMembers);
-    expect(new Set((Papa.parse((await zip.file("donations.csv")!.async("string")).trim(), { header: true, skipEmptyLines: true }).data as any[]).map(r => r.donationKey)).size).toBe(counts.donations);
-    expect(await read("forms.csv")).toBe(counts.forms);
-    expect(await read("questions.csv")).toBe(counts.questions);
-    expect(await read("formSubmissions.csv")).toBe(counts.formSubmissions);
-    expect(await read("answers.csv")).toBe(counts.answers);
-    expect(await read("attendance.csv")).toBe(counts.exportableAttendance);
+    const file = new DatabaseSync(BACKUP_PATH, { readOnly: true });
+    const read = (table: string) => (file.prepare(`SELECT count(*) AS n FROM "${table}"`).get() as { n: number }).n;
+    // Each table must carry the full count the live DB reports.
+    const tables: Record<string, number> = {
+      people: counts.people,
+      groupMembers: counts.groupMembers,
+      donations: counts.donations,
+      fundDonations: counts.fundDonations,
+      forms: counts.forms,
+      questions: counts.questions,
+      formSubmissions: counts.formSubmissions,
+      answers: counts.answers,
+      visitSessions: counts.visitSessions,
+      sessions: counts.sessions,
+      omissions: 0
+    };
+    for (const [table, expected] of Object.entries(tables)) expect(read(table), table).toBe(expected);
+    file.close();
   });
 
   test("exports the B1 database to every downloadable format", async ({ page }) => {
@@ -97,14 +97,14 @@ test.describe("B1Transfer data transfer", () => {
     }
   });
 
-  test("round-trips the exported zip back into the B1 database", async ({ page, request }) => {
+  test("round-trips the exported backup back into the B1 database", async ({ page, request }) => {
     test.setTimeout(300000);
-    expect(fs.existsSync(ZIP_PATH)).toBeTruthy();
+    expect(fs.existsSync(BACKUP_PATH)).toBeTruthy();
     const before = await getCounts(request);
 
     await gotoTool(page);
-    await selectSource(page, "B1 Import Zip");
-    await page.locator('input[type="file"]').setInputFiles(ZIP_PATH);
+    await selectSource(page, "B1 Backup");
+    await page.locator('input[type="file"]').setInputFiles(BACKUP_PATH);
 
     await expect(page.getByRole("button", { name: "Continue to Destination" })).toBeVisible({ timeout: 60000 });
     await page.getByRole("button", { name: "Continue to Destination" }).click();
