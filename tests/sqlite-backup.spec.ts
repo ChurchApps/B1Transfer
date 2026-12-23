@@ -84,7 +84,7 @@ const readChurch = async (request: APIRequestContext, jwt: string) => {
 test("everything in one church, including notes, pledges and photos, arrives in an empty one", async ({ page, request }) => {
   test.setTimeout(600000);
   const grace = await login(request, GRACE);
-  const [person] = await call(request, grace, "get", "/membership/people");
+  const person = (await call(request, grace, "get", "/membership/people")).find((p: any) => p.contactInfo.email && p.contactInfo.address1 && p.birthDate);
   await call(request, grace, "post", "/membership/people", [{ ...person, photo: PNG }]);
   const [fund] = await call(request, grace, "get", "/giving/funds");
   const [campaign] = await call(request, grace, "post", "/giving/campaigns", [{ fundId: fund.id, name: "Roof campaign", description: "New roof", goalAmount: 5000.5, startDate: "2026-01-01", endDate: "2026-12-31", showPublic: true }]);
@@ -134,12 +134,17 @@ test("everything in one church, including notes, pledges and photos, arrives in 
   expect(writes.filter(p => /subscription|customer|gateway|paymentmethod|donate/i.test(p))).toEqual([]);
 
   const after = await readChurch(request, jwt);
+  // The demo church has attendance rows whose session or visit no longer exists. Those have nothing to attach to.
+  const ids = (rows: any[]) => new Set(rows.map(r => r.id));
+  const [visits, sessions] = [ids(before.visits), ids(before.sessions)];
+  before.visitSessions = before.visitSessions.filter(vs => visits.has(vs.visitId) && sessions.has(vs.sessionId));
   for (const key of Object.keys(before)) expect(after[key].length - empty[key].length, key).toBe(key === "recurringGifts" ? 0 : before[key].length);
 
-  const byName = (people: any[]) => people.filter(p => p.contactInfo?.email === person.contactInfo.email && p.name.display === person.name.display)[0];
-  const copy = byName(after.people);
-  for (const key of ["gender", "maritalStatus", "membershipStatus", "birthDate", "householdRole"]) expect(copy[key], key).toEqual(person[key]);
-  expect(copy.contactInfo).toEqual(person.contactInfo);
+  const filled = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== "" && v !== undefined));
+  // The Api rebuilds the display name from the other parts on every save.
+  const profile = (p: any) => JSON.stringify([filled({ ...p.name, display: "" }), filled(p.contactInfo), String(p.birthDate).slice(0, 10), p.gender, p.maritalStatus, p.membershipStatus, p.householdRole]);
+  expect(after.people.filter(p => !empty.people.some(e => e.id === p.id)).map(profile).sort()).toEqual(before.people.map(profile).sort());
+  const copy = after.people.find(p => profile(p) === profile(person));
   const contentRoot = API + "/content";
   const photo = await request.get(contentRoot + copy.photo).then(r => r.ok() ? r : request.get(API + "/files" + copy.photo));
   expect(photo.ok(), copy.photo).toBeTruthy();
