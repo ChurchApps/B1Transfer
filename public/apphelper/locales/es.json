@@ -256,13 +256,18 @@
     "removeFile": "Quitar",
     "stepProgress": "{current} de {total}",
     "submit": "Enviar",
+    "submitting": "Enviando…",
     "uploadFailed": "No se pudo subir el archivo. Por favor intente de nuevo.",
+    "uploading": "Subiendo… {percent}%",
     "uploadsUnavailable": "La carga de archivos no está disponible para este formulario en este momento."
   },
   "gallery": {
     "aspectRatio": "Relación de Aspecto",
     "confirmDelete": "¿Está seguro de que desea eliminar esta imagen de la galería?",
     "freeForm": "Forma Libre"
+  },
+  "htmlEditor": {
+    "customHtml": "Este correo electrónico usa HTML personalizado. Use HTML Source para editarlo."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

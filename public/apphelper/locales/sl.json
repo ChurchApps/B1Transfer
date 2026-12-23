@@ -256,13 +256,18 @@
     "removeFile": "Odstrani",
     "stepProgress": "{current} od {total}",
     "submit": "Pošlji",
+    "submitting": "Pošiljanje…",
     "uploadFailed": "Datoteke ni bilo mogoče naložiti. Poskusite znova.",
+    "uploading": "Nalaganje… {percent} %",
     "uploadsUnavailable": "Nalaganje datotek za ta obrazec trenutno ni na voljo."
   },
   "gallery": {
     "aspectRatio": "Razmerje stranic",
     "confirmDelete": "Ali ste prepričani, da želite izbrisati to sliko iz galerije?",
     "freeForm": "Prosta oblika"
+  },
+  "htmlEditor": {
+    "customHtml": "To e-poštno sporočilo uporablja prilagojen HTML. Za urejanje uporabite HTML Source."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

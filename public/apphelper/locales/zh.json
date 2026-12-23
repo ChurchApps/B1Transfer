@@ -256,13 +256,18 @@
     "removeFile": "移除",
     "stepProgress": "{current} / {total}",
     "submit": "提交",
+    "submitting": "正在提交…",
     "uploadFailed": "无法上传文件，请重试。",
+    "uploading": "正在上传… {percent}%",
     "uploadsUnavailable": "此表单目前无法上传文件。"
   },
   "gallery": {
     "aspectRatio": "纵横比",
     "confirmDelete": "您确定要从图库中删除此图片吗？",
     "freeForm": "自由形式"
+  },
+  "htmlEditor": {
+    "customHtml": "此电子邮件使用自定义 HTML。请使用 HTML Source 进行编辑。"
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

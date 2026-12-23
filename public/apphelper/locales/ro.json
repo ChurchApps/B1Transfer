@@ -256,13 +256,18 @@
     "removeFile": "Eliminați",
     "stepProgress": "{current} din {total}",
     "submit": "Trimite",
+    "submitting": "Se trimite…",
     "uploadFailed": "Fișierul nu a putut fi încărcat. Vă rugăm să încercați din nou.",
+    "uploading": "Se încarcă… {percent}%",
     "uploadsUnavailable": "Încărcarea fișierelor nu este disponibilă momentan pentru acest formular."
   },
   "gallery": {
     "aspectRatio": "Proporție de aspect",
     "confirmDelete": "Sigur doriți să ștergeți această imagine din galerie?",
     "freeForm": "Formă liberă"
+  },
+  "htmlEditor": {
+    "customHtml": "Acest e-mail folosește HTML personalizat. Folosiți HTML Source pentru a-l edita."
   },
   "iconPicker": {
     "iconsAvailable": "pictograme disponibile",

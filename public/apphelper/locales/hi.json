@@ -256,13 +256,18 @@
     "removeFile": "हटाएं",
     "stepProgress": "{total} में से {current}",
     "submit": "जमा करना",
+    "submitting": "सबमिट हो रहा है…",
     "uploadFailed": "फ़ाइल अपलोड नहीं हो सकी। कृपया पुनः प्रयास करें।",
+    "uploading": "अपलोड हो रहा है… {percent}%",
     "uploadsUnavailable": "इस फ़ॉर्म के लिए अभी फ़ाइल अपलोड उपलब्ध नहीं है।"
   },
   "gallery": {
     "aspectRatio": "आस्पेक्ट अनुपात",
     "confirmDelete": "क्या आप वाकई इस छवि को गैलरी से हटाना चाहते हैं?",
     "freeForm": "मुफ्त फॉर्म"
+  },
+  "htmlEditor": {
+    "customHtml": "यह ईमेल कस्टम HTML का उपयोग करता है। इसे संपादित करने के लिए HTML Source का उपयोग करें।"
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

@@ -256,13 +256,18 @@
     "removeFile": "Odebrat",
     "stepProgress": "{current} z {total}",
     "submit": "Odeslat",
+    "submitting": "Odesílání…",
     "uploadFailed": "Soubor se nepodařilo nahrát. Zkuste to prosím znovu.",
+    "uploading": "Nahrávání… {percent} %",
     "uploadsUnavailable": "Nahrávání souborů není pro tento formulář momentálně k dispozici."
   },
   "gallery": {
     "aspectRatio": "Poměr stran",
     "confirmDelete": "Opravdu chcete smazat tento obrázek z galerie?",
     "freeForm": "Volný formát"
+  },
+  "htmlEditor": {
+    "customHtml": "Tento e-mail používá vlastní HTML. K jeho úpravě použijte HTML Source."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

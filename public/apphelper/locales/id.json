@@ -256,13 +256,18 @@
     "removeFile": "Hapus",
     "stepProgress": "{current} dari {total}",
     "submit": "Kirim",
+    "submitting": "Mengirim…",
     "uploadFailed": "File tidak dapat diunggah. Silakan coba lagi.",
+    "uploading": "Mengunggah… {percent}%",
     "uploadsUnavailable": "Unggah file saat ini tidak tersedia untuk formulir ini."
   },
   "gallery": {
     "aspectRatio": "Rasio Aspek",
     "confirmDelete": "Apakah Anda yakin ingin menghapus gambar ini dari galeri?",
     "freeForm": "Bentuk Bebas"
+  },
+  "htmlEditor": {
+    "customHtml": "Email ini menggunakan HTML kustom. Gunakan HTML Source untuk mengeditnya."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

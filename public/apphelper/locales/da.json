@@ -256,13 +256,18 @@
     "removeFile": "Fjern",
     "stepProgress": "{current} af {total}",
     "submit": "Indsend",
+    "submitting": "Sender…",
     "uploadFailed": "Filen kunne ikke uploades. Prøv venligst igen.",
+    "uploading": "Uploader… {percent} %",
     "uploadsUnavailable": "Filupload er ikke tilgængelig for denne formular lige nu."
   },
   "gallery": {
     "aspectRatio": "Billedformat",
     "confirmDelete": "Er du sikker på, at du vil slette dette billede fra galleriet?",
     "freeForm": "Fri form"
+  },
+  "htmlEditor": {
+    "customHtml": "Denne e-mail bruger brugerdefineret HTML. Brug HTML Source til at redigere den."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

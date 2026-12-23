@@ -256,13 +256,18 @@
     "removeFile": "Pašalinti",
     "stepProgress": "{current} iš {total}",
     "submit": "Pateikti",
+    "submitting": "Siunčiama…",
     "uploadFailed": "Nepavyko įkelti failo. Bandykite dar kartą.",
+    "uploading": "Įkeliama… {percent} %",
     "uploadsUnavailable": "Failų įkėlimas šiai formai šiuo metu negalimas."
   },
   "gallery": {
     "aspectRatio": "Vaizdo santykis",
     "confirmDelete": "Ar tikrai norite ištrinti šią nuotrauką iš galerijos?",
     "freeForm": "Laisva forma"
+  },
+  "htmlEditor": {
+    "customHtml": "Šis el. laiškas naudoja pasirinktinį HTML. Norėdami jį redaguoti, naudokite HTML Source."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",
