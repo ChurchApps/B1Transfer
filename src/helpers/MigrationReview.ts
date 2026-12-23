@@ -1,4 +1,5 @@
 import type { ImportDataInterface as Data } from "./ImportHelper";
+import { Locale } from "./Locale";
 
 export function reviewLinks(data: Data) {
   const warnings: string[] = [];
@@ -11,29 +12,29 @@ export function reviewLinks(data: Data) {
       if (index.has(id)) repeats++;
       index.add(id);
     }
-    if (repeats) warnings.push(category + " with repeated identifiers (" + repeats + ")");
+    if (repeats) warnings.push(Locale.label("issues.repeated", "{category} with repeated identifiers ({count})", { category, count: repeats }));
     return index;
   };
-  const people = keys(data.people, "People");
-  const households = keys(data.households, "Households");
-  const groups = keys(data.groups, "Groups");
-  const donations = keys(data.donations, "Donations");
-  const funds = keys(data.funds, "Funds");
-  const visits = keys(data.visits, "Visits");
-  const sessions = keys(data.sessions, "Sessions");
+  const people = keys(data.people, Locale.label("names.people", "People"));
+  const households = keys(data.households, Locale.label("names.households", "Households"));
+  const groups = keys(data.groups, Locale.label("names.groups", "Groups"));
+  const donations = keys(data.donations, Locale.label("names.donations", "Donations"));
+  const funds = keys(data.funds, Locale.label("names.funds", "Funds"));
+  const visits = keys(data.visits, Locale.label("names.visits", "Visits"));
+  const sessions = keys(data.sessions, Locale.label("names.sessions", "Sessions"));
   const report = (label: string, count: number) => {
     if (count) warnings.push(label + " (" + count + ")");
   };
-  report("People referencing missing households", data.people.filter(p => p.householdKey && !households.has(p.householdKey)).length);
-  report("Memberships missing a person or group", data.groupMembers.filter(m => !people.has(m.personKey || m.personId) || !groups.has(m.groupKey || m.groupId)).length);
-  report("Pickup contacts referencing missing households or people", (data.householdPickupPeople || []).filter(p => !households.has(p.householdKey || p.householdId) || (p.personKey && !people.has(p.personKey))).length);
-  report("Donations referencing missing donors", data.donations.filter(d => d.personKey && !people.has(d.personKey)).length);
-  report("Allocations missing a donation or fund", data.fundDonations.filter(a => !donations.has(a.donationKey || a.donationId) || !funds.has(a.fundKey || a.fundId)).length);
-  const campaigns = keys(data.campaigns || [], "Campaigns");
-  report("Campaigns referencing a missing fund", (data.campaigns || []).filter(c => c.fundKey && !funds.has(c.fundKey)).length);
-  report("Pledges missing a person or campaign", (data.pledges || []).filter(p => !people.has(p.personKey) || !campaigns.has(p.campaignKey)).length);
-  report("Notes missing a person", (data.notes || []).filter(n => !people.has(n.personKey)).length);
-  report("Attendance missing a visit or session", data.visitSessions.filter(a => !visits.has(a.visitKey || a.visitId) || !sessions.has(a.sessionKey || a.sessionId)).length);
+  report(Locale.label("issues.peopleHousehold", "People referencing missing households"), data.people.filter(p => p.householdKey && !households.has(p.householdKey)).length);
+  report(Locale.label("issues.memberships", "Memberships missing a person or group"), data.groupMembers.filter(m => !people.has(m.personKey || m.personId) || !groups.has(m.groupKey || m.groupId)).length);
+  report(Locale.label("issues.pickups", "Pickup contacts referencing missing households or people"), (data.householdPickupPeople || []).filter(p => !households.has(p.householdKey || p.householdId) || (p.personKey && !people.has(p.personKey))).length);
+  report(Locale.label("issues.donors", "Donations referencing missing donors"), data.donations.filter(d => d.personKey && !people.has(d.personKey)).length);
+  report(Locale.label("issues.allocations", "Allocations missing a donation or fund"), data.fundDonations.filter(a => !donations.has(a.donationKey || a.donationId) || !funds.has(a.fundKey || a.fundId)).length);
+  const campaigns = keys(data.campaigns || [], Locale.label("names.campaigns", "Campaigns"));
+  report(Locale.label("issues.campaignFund", "Campaigns referencing a missing fund"), (data.campaigns || []).filter(c => c.fundKey && !funds.has(c.fundKey)).length);
+  report(Locale.label("issues.pledges", "Pledges missing a person or campaign"), (data.pledges || []).filter(p => !people.has(p.personKey) || !campaigns.has(p.campaignKey)).length);
+  report(Locale.label("issues.notes", "Notes missing a person"), (data.notes || []).filter(n => !people.has(n.personKey)).length);
+  report(Locale.label("issues.attendance", "Attendance missing a visit or session"), data.visitSessions.filter(a => !visits.has(a.visitKey || a.visitId) || !sessions.has(a.sessionKey || a.sessionId)).length);
   return warnings;
 }
 

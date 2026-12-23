@@ -1,4 +1,5 @@
 import type { ImportDataInterface as Data } from "./ImportHelper";
+import { Locale } from "./Locale";
 
 // Parse decimal strings before conversion to avoid rounding malformed input into a valid gift.
 export function cents(value: unknown): number {
@@ -13,8 +14,33 @@ export function cents(value: unknown): number {
 
 export function amountAt(value: unknown, index: number) {
   const n = cents(value);
-  if (!Number.isFinite(n)) throw new Error("Invalid giving amount at data row " + (index + 1) + ". Use a decimal point and at most two decimal places.");
+  if (!Number.isFinite(n)) throw new Error(Locale.label("errors.givingAmount", "Invalid giving amount at data row {row}. Use a decimal point and at most two decimal places.", { row: index + 1 }));
   return n / 100;
+}
+
+export const currencyName = (currency: string) => (currency === "Unspecified" ? Locale.label("totals.noCurrency", "Unspecified") : currency);
+
+// Totals are matched by their English key, so the key is translated only when shown.
+export function totalName(key: string) {
+  const split = key.indexOf(" · ");
+  const bucket = key.slice(split + 3);
+  const [, kind, value] = /^(Year|Donor|Batch|Status|Fund) ([^]*)$/.exec(bucket) || [];
+  const name = () => {
+    switch (kind || bucket) {
+      case "Total": return Locale.label("totals.total", "Total");
+      case "Anonymous": return Locale.label("totals.anonymous", "Anonymous");
+      case "Negative adjustments": return Locale.label("totals.negative", "Negative adjustments");
+      case "Split gifts": return Locale.label("totals.split", "Split gifts");
+      case "Unallocated": return Locale.label("totals.unallocated", "Unallocated");
+      case "Year": return Locale.label("totals.year", "Year {value}", { value });
+      case "Donor": return Locale.label("totals.donor", "Donor {value}", { value });
+      case "Batch": return value === "unassigned" ? Locale.label("totals.noBatch", "Batch unassigned") : Locale.label("totals.batch", "Batch {value}", { value });
+      case "Status": return value === "complete" ? Locale.label("totals.complete", "Status complete") : Locale.label("totals.status", "Status {value}", { value });
+      case "Fund": return Locale.label("totals.fund", "Fund {value}", { value });
+      default: return bucket;
+    }
+  };
+  return currencyName(key.slice(0, split)) + " · " + name();
 }
 
 export function giving(data: Data, useIds = false) {
@@ -23,7 +49,7 @@ export function giving(data: Data, useIds = false) {
   function add(currency: string, label: string, n: number) {
     const key = currency + " · " + label;
     const sum = (totals.get(key) || 0) + n;
-    if (!Number.isSafeInteger(sum)) issues.push("Invalid total for " + key);
+    if (!Number.isSafeInteger(sum)) issues.push(Locale.label("issues.total", "Invalid total for {total}", { total: totalName(key) }));
     totals.set(key, sum);
   }
   const splits = new Map<string, Data["fundDonations"]>();
@@ -41,9 +67,9 @@ export function giving(data: Data, useIds = false) {
     const batch = useIds ? gift.batchId : gift.batchKey || gift.batchId;
     const rows = splits.get(key) || [];
     splits.delete(key);
-    const label = "Gift " + (i + 1);
-    if (!Number.isSafeInteger(amount)) { issues.push(label + " has an invalid amount"); return; }
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) issues.push(label + " has an invalid date");
+    const number = i + 1;
+    if (!Number.isSafeInteger(amount)) { issues.push(Locale.label("issues.giftAmount", "Gift {number} has an invalid amount", { number })); return; }
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) issues.push(Locale.label("issues.giftDate", "Gift {number} has an invalid date", { number }));
     for (const bucket of ["Total", "Year " + date.slice(0, 4), donor ? "Donor " + donor : "Anonymous", "Batch " + (batch || "unassigned"), "Status " + (gift.status || "complete")]) add(currency, bucket, amount);
     if (amount < 0) add(currency, "Negative adjustments", amount);
     if (rows.length > 1) add(currency, "Split gifts", amount);
@@ -54,9 +80,9 @@ export function giving(data: Data, useIds = false) {
       sum += n;
       add(currency, "Fund " + (useIds ? row.fundId : row.fundKey || row.fundId), n);
     }
-    if (rows.length && sum !== amount) issues.push(label + " allocations do not equal the gift total");
+    if (rows.length && sum !== amount) issues.push(Locale.label("issues.giftAllocations", "Gift {number} allocations do not equal the gift total", { number }));
   });
-  if (splits.size) issues.push("Allocations reference missing gifts");
+  if (splits.size) issues.push(Locale.label("issues.missingGifts", "Allocations reference missing gifts"));
   return { issues, totals: Object.fromEntries(totals) };
 }
 

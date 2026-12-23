@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 import { DataSourceType as Source } from "../types";
+import { Locale } from "./Locale";
 
 export async function detectSource(file: File): Promise<Source> {
   if (/\.xlsx?$/i.test(file.name)) return Source.CUSTOM_CSV;
@@ -29,5 +30,5 @@ export async function detectSource(file: File): Promise<Source> {
     if (planning || names.some(name => /export[^/]*\.csv$/i.test(name))) options.push(Source.PLANNING_CENTER_ZIP);
     if (options.length === 1) return options[0];
   }
-  throw new Error("Unable to identify a single supported format. Select a source manually.");
+  throw new Error(Locale.label("errors.unknownFormat", "Unable to identify a single supported format. Select a source manually."));
 }

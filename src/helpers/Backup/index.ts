@@ -1,9 +1,11 @@
 import type { BackupFile } from "./BackupFile";
+import { Locale } from "../Locale";
+import { backupError } from "./messages";
 
 type Methods = "create" | "insert" | "finish" | "load" | "read" | "close";
 export type BackupConnection = { [K in Methods]: (...args: Parameters<BackupFile[K]>) => Promise<Awaited<ReturnType<BackupFile[K]>>> };
 
-const FAILED = "The backup tool could not start. Reload the page and try again.";
+const failed = () => new Error(Locale.label("backup.failed", "The backup tool could not start. Reload the page and try again."));
 
 const openWorker = (): BackupConnection => {
   // SQLite is only downloaded when a backup is written or read.
@@ -12,16 +14,16 @@ const openWorker = (): BackupConnection => {
   let broken = false;
   worker.onmessage = ({ data }) => {
     const call = waiting.shift();
-    if (data.error) call?.reject(new Error(data.error));
+    if (data.error) call?.reject(new Error(backupError(data.error)));
     else call?.resolve(data.result);
   };
   worker.onerror = event => {
     event.preventDefault();
     broken = true;
-    waiting.splice(0).forEach(call => call.reject(new Error(FAILED)));
+    waiting.splice(0).forEach(call => call.reject(failed()));
   };
   const call = (method: Methods) => (...args: unknown[]) => new Promise<unknown>((resolve, reject) => {
-    if (broken) { reject(new Error(FAILED)); return; }
+    if (broken) { reject(failed()); return; }
     waiting.push({ resolve, reject });
     worker.postMessage({ method, args });
   });

@@ -1,13 +1,12 @@
 import sqlite3InitModule, { type Database, type SAHPoolUtil, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { ALL_TABLES, APPLICATION_ID, Cell, FORMAT_VERSION, META, createTableSql } from "./schema";
+import { CANNOT_OPEN, DAMAGED, NOT_A_BACKUP, TOO_NEW } from "./messages";
 
 const FILE = "/backup.sqlite";
 export const STORAGE_DIRECTORY = "b1transfer-backup";
 const CHUNK_BYTES = 8 * 1024 * 1024;
 
-export const NOT_A_BACKUP = "This is not a B1 backup file.";
-export const DAMAGED = "This backup file is damaged or incomplete. Use another copy.";
-export const TOO_NEW = "This backup was made by a newer version of B1 Transfer. Reload this page to get the latest version, or use the site that made it.";
+export { DAMAGED, NOT_A_BACKUP, TOO_NEW };
 
 // Checks everything the first 100 bytes can tell before any of the file is handed to SQLite.
 export const checkHeader = async (file: Blob) => {
@@ -95,7 +94,7 @@ export class BackupFile {
         });
       } catch (e) {
         console.error("Could not copy the backup", e);
-        throw new Error("The browser could not open this backup. Free some disk space and try again.");
+        throw new Error(CANNOT_OPEN);
       }
     }
     try {

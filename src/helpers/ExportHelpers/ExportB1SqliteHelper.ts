@@ -3,6 +3,7 @@ import { UploadHelper } from "../UploadHelper";
 import { withBackup, BackupConnection } from "../Backup";
 import { encodeRow, OMISSIONS, PHOTOS, TABLES } from "../Backup/schema";
 import { runStep } from "./RunStep";
+import { Locale } from "../Locale";
 
 const ROWS_PER_CALL = 2000;
 const PHOTO_WORKERS = 6;
@@ -61,9 +62,9 @@ export const buildB1Sqlite = (data: ImportDataInterface, updateProgress: (name: 
   }
   const omissions = [...(data.omissions || [])];
   await runStep("Photos", updateProgress, async () => {
-    const failed = await writePhotos(data.people, file, (done, total) => updateProgress("Photos", `running (${done} of ${total})`));
+    const failed = await writePhotos(data.people, file, (done, total) => updateProgress("Photos", `running (${Locale.label("progress.count", "{done} of {total}", { done, total })})`));
     if (failed) omissions.push(`${failed} ${failed === 1 ? "photo" : "photos"} that could not be downloaded`);
-    updateProgress("Photos", failed ? `complete (skipped: ${failed} could not be downloaded)` : "complete");
+    updateProgress("Photos", failed ? `complete (${Locale.label("progress.photosSkipped", "skipped: {count} could not be downloaded", { count: failed })})` : "complete");
   }, true);
   let result: Blob;
   await runStep("Finishing the file", updateProgress, async () => {

@@ -11,6 +11,7 @@ import {
 } from "../ImportHelper";
 import Papa from "papaparse";
 import { ContactInfoInterface, NameInterface } from "..";
+import { Locale } from "../Locale";
 
 // The Tithe.ly family id rides on the person only until households are assigned.
 type TithelyPersonInterface = ImportPersonInterface & { tithelyFamilyId?: string };
@@ -52,7 +53,7 @@ const readTithelyCsv = async (file: File): Promise<ImportDataInterface> => {
     const rows = async (name: string) => {
       if (!archive.file(name)) return [];
       const parsed = Papa.parse<CsvRow>(await archive.file(name).async("string"), { header: true, skipEmptyLines: "greedy" });
-      if (parsed.errors.length && parsed.data.length) throw new Error(name + " has malformed columns.");
+      if (parsed.errors.length && parsed.data.length) throw new Error(Locale.label("errors.malformedFile", "{file} has malformed columns.", { file: name }));
       return parsed.data;
     };
     loadPeople(await rows("people.csv"), people, households);
@@ -62,7 +63,7 @@ const readTithelyCsv = async (file: File): Promise<ImportDataInterface> => {
     const reader = new FileReader();
     const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
       reader.onload = () => resolve(reader.result as ArrayBuffer);
-      reader.onerror = () => reject(new DOMException("Could not read file"));
+      reader.onerror = () => reject(new DOMException(Locale.label("errors.readFile", "Could not read file")));
       reader.readAsArrayBuffer(file);
     });
     const sheets = await UploadHelper.readXlsx(buffer);
@@ -79,7 +80,7 @@ const readTithelyCsv = async (file: File): Promise<ImportDataInterface> => {
   } else {
     const text = await file.text();
     const parsed = Papa.parse<CsvRow>(text, { header: true, skipEmptyLines: true });
-    if (parsed.errors.length) throw new Error("Malformed CSV columns.");
+    if (parsed.errors.length) throw new Error(Locale.label("errors.malformedCsv", "Malformed CSV columns."));
     data = parsed.data;
 
     if (data.length > 0) {
@@ -95,7 +96,7 @@ const readTithelyCsv = async (file: File): Promise<ImportDataInterface> => {
     }
   }
 
-  if (!people.length && !donations.length && !groups.length) throw new Error("No recognized records found.");
+  if (!people.length && !donations.length && !groups.length) throw new Error(Locale.label("errors.noRecords", "No recognized records found."));
   return {
     people,
     households,
@@ -140,7 +141,7 @@ const loadPeople = (data: SheetRow[], people: ImportPersonInterface[], household
     const row = data[i];
     const firstName = getCol(row, "first_name", "First Name", "FirstName", "first");
     const lastName = getCol(row, "last_name", "Last Name", "LastName", "last");
-    if (!lastName && !firstName) throw new Error("Missing name at people row " + (i + 1));
+    if (!lastName && !firstName) throw new Error(Locale.label("errors.missingPeopleName", "Missing name at people row {row}", { row: i + 1 }));
 
     const p = {
       importKey: getCol(row, "individual_id", "id", "person_id", "Individual ID") || (i + 1).toString(),
@@ -187,7 +188,7 @@ const loadDonations = (data: SheetRow[], people: ImportPersonInterface[], batche
 
     const dateStr = getCol(row, "date", "giving_date", "Date", "Giving Date", "transaction_date", "Transaction Date");
     const donationDate = new Date(dateStr || "");
-    if (!Number.isFinite(donationDate.getTime())) throw new Error("Invalid giving date at data row " + (i + 1));
+    if (!Number.isFinite(donationDate.getTime())) throw new Error(Locale.label("errors.givingDate", "Invalid giving date at data row {row}", { row: i + 1 }));
     const batchName = getCol(row, "batch", "batch_name", "Batch", "Batch Name") || "Tithe.ly Import";
     const fundName = getCol(row, "fund", "fund_name", "Fund", "Fund Name") || "General";
     const method = getCol(row, "method", "payment_method", "Method", "Payment Method", "type");

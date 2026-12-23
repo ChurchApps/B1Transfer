@@ -7,6 +7,7 @@ import {
 import type { SheetRow } from "../UploadHelper";
 import { ContactInfoInterface, NameInterface } from "..";
 import { FieldMapping } from "../../types";
+import { Locale } from "../Locale";
 
 const getNestedValue = (row: SheetRow, sourceColumn: string): string => row[sourceColumn]?.toString() ?? "";
 
@@ -81,7 +82,7 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
       }
     }
 
-    if (!person.name.last && !person.name.first) throw new Error("Missing name at data row " + (i + 1));
+    if (!person.name.last && !person.name.first) throw new Error(Locale.label("errors.missingName", "Missing name at data row {row}", { row: i + 1 }));
 
     if (!person.name.display) {
       person.name.display = `${person.name.first} ${person.name.last}`.trim();

@@ -12,6 +12,7 @@ import {
   , ImportHouseholdPickupInterface, ImportListInterface
 } from "../ImportHelper";
 import type JSZip from "jszip";
+import { Locale } from "../Locale";
 
 // Columns explicitly consumed by loadPeople (and ExportB1ZipHelper.exportPeople).
 // Anything else in people.csv is treated as a custom field and routed to a form.
@@ -83,7 +84,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
   const loadAnswers = (data: ImportAnswerInterface[]) => {
     for (let i = 0; i < data.length; i++) {
       if (data[i].value !== undefined) {
-        if (!data[i].formSubmissionKey?.trim()) throw new Error(`answers.csv row ${i + 2} needs a formSubmissionKey.`);
+        if (!data[i].formSubmissionKey?.trim()) throw new Error(Locale.label("errors.answerKey", "answers.csv row {row} needs a formSubmissionKey.", { row: i + 2 }));
         answers.push(data[i]);
       }
     }
@@ -274,7 +275,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
     const batchesWithoutIds: ImportDonationBatchInterface[] = [];
     for (let i = 0; i < data.length; i++) {
       if (!Object.values(data[i]).some(v => String(v ?? "").trim())) continue;
-      if (data[i].amount === undefined) throw new Error("Missing giving amount at data row " + (i + 1));
+      if (data[i].amount === undefined) throw new Error(Locale.label("errors.missingAmount", "Missing giving amount at data row {row}", { row: i + 1 }));
       {
         const d = data[i];
         const hasBatchDate = d.batchDate !== undefined && d.batchDate !== "";
@@ -299,7 +300,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
         const explicitKey = d.donationKey?.toString().trim();
         let donation = explicitKey ? donationsByKey.get(explicitKey) : undefined;
         if (donation && (donation.amount !== amountAt(d.amount, i) || donation.personKey !== d.personKey || donation.batchKey !== batch.importKey || (donation.currency || "") !== (d.currency || ""))) {
-          throw new Error("Conflicting split gift details at data row " + (i + 1));
+          throw new Error(Locale.label("errors.splitGift", "Conflicting split gift details at data row {row}", { row: i + 1 }));
         }
         if (!donation) {
           donation = {
@@ -348,7 +349,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
       const { personKey, groupKey, serviceTimeKey } = row;
       // Deleted groups can still appear in the attendance export.
       if (personKey === undefined || groupKey === undefined || !knownGroups.has(groupKey)) {
-        if (Object.keys(row).length) notices.push("Skipped attendance with an unknown group or missing person key " + (personKey || ""));
+        if (Object.keys(row).length) notices.push(Locale.label("notices.attendance", "Skipped attendance with an unknown group or missing person key {key}", { key: personKey || "" }));
         continue;
       }
 
@@ -465,7 +466,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
       if (Object.keys(data[i]).length === 0) continue;
       // Exports include memberships for people or groups that aren't in the file; skip those rows.
       if (data[i].groupKey === undefined || !ImportHelper.getByImportKey(groups, data[i].groupKey) || !ImportHelper.getByImportKey(people, data[i].personKey)) {
-        notices.push("Skipped groupmembers.csv row " + (i + 2) + " with a missing person or group");
+        notices.push(Locale.label("notices.groupMember", "Skipped groupmembers.csv row {row} with a missing person or group", { row: i + 2 }));
         continue;
       }
       const leader = csvBool(data[i].leader);
@@ -497,13 +498,13 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
         if (p.photo !== undefined) {
           const photoFile = zip?.file(p.photo);
           delete p.photo;
-          if (!photoFile) notices.push("Missing photo for people.csv row " + (i + 2));
+          if (!photoFile) notices.push(Locale.label("notices.missingPhoto", "Missing photo for people.csv row {row}", { row: i + 2 }));
           if (photoFile) {
             photoPromises.push(
               photoFile.async("base64").then((base64: string) => {
                 if (base64) p.photo = "data:image/png;base64," + base64;
               }).catch((e: unknown) => {
-                notices.push("Unreadable photo for people.csv row " + (i + 2));
+                notices.push(Locale.label("notices.unreadablePhoto", "Unreadable photo for people.csv row {row}", { row: i + 2 }));
                 console.error("Could not read archive photo", e);
               })
             );
@@ -511,7 +512,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
         }
         people.push(p as ImportPersonInterface);
         acceptedPeopleRows.push(rawRow);
-      } else if (Object.keys(data[i]).length) notices.push("Skipped people.csv row " + (i + 2) + " without a last name");
+      } else if (Object.keys(data[i]).length) notices.push(Locale.label("notices.noLastName", "Skipped people.csv row {row} without a last name", { row: i + 2 }));
     }
     await Promise.all(photoPromises);
     return people;
@@ -639,7 +640,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
   // A generated row number or custom-field key can collide with an explicit key.
   const submissionKeys = new Set<string>();
   for (const submission of formSubmissions) {
-    if (submissionKeys.has(submission.importKey)) throw new Error(`Duplicate form submission key "${submission.importKey}". Check formSubmissions.csv before importing.`);
+    if (submissionKeys.has(submission.importKey)) throw new Error(Locale.label("errors.duplicateSubmission", "Duplicate form submission key \"{key}\". Check formSubmissions.csv before importing.", { key: submission.importKey }));
     submissionKeys.add(submission.importKey);
   }
 

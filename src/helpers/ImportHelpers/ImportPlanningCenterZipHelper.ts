@@ -9,6 +9,7 @@ import {
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
 } from "../ImportHelper";
 import { ContactInfoInterface, NameInterface } from "..";
+import { Locale } from "../Locale";
 
 const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> => {
   const people: ImportPersonInterface[] = [];
@@ -36,7 +37,7 @@ const readPlanningCenterZip = async (file: File): Promise<ImportDataInterface> =
   const zip = isZip ? await UploadHelper.readZip(file) : null;
   const fileNames = isZip ? Object.keys(zip.files) : [];
   const peopleFile = isZip ? fileNames.find(name => /export[^/]*\.csv$/i.test(name)) || fileNames.find(name => name === "people.csv") : file.name;
-  if (!peopleFile) throw new Error("Missing Planning Center export CSV.");
+  if (!peopleFile) throw new Error(Locale.label("errors.missingCsv", "Missing {format} export CSV.", { format: "Planning Center" }));
   const csvString = isZip ? await zip.file(peopleFile).async("string") : await file.text();
   const rows = UploadHelper.readCsvString(csvString) as Record<string, unknown>[];
   loadPeople(rows, people, households);

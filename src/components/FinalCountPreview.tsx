@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { ImportDataInterface } from "../helpers/ImportHelper";
 import { DisplayBox } from "@churchapps/apphelper";
+import { categoryName } from "../helpers/Names";
+import { Locale } from "../helpers/Locale";
 
 interface Props {
   importData: ImportDataInterface;
@@ -25,7 +27,7 @@ export const FinalCountPreview = (props: Props) => {
       const total = b1Data.length + importData.length;
       rows.push(
         <TableRow key={index}>
-          <TableCell>{camelCaseToWords(key)}</TableCell>
+          <TableCell>{camelCaseToWords(categoryName(key))}</TableCell>
           <TableCell>{b1Data.length}</TableCell>
           <TableCell>{importData.length}</TableCell>
           <TableCell>{total}</TableCell>
@@ -40,10 +42,10 @@ export const FinalCountPreview = (props: Props) => {
       <Table>
         <TableHead>
           <TableRow>
-            <TableCell>Category</TableCell>
-            <TableCell>Current</TableCell>
-            <TableCell>To Add</TableCell>
-            <TableCell>Total</TableCell>
+            <TableCell>{Locale.label("columns.category", "Category")}</TableCell>
+            <TableCell>{Locale.label("columns.current", "Current")}</TableCell>
+            <TableCell>{Locale.label("columns.toAdd", "To Add")}</TableCell>
+            <TableCell>{Locale.label("columns.total", "Total")}</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>{getRows()}</TableBody>
@@ -52,8 +54,8 @@ export const FinalCountPreview = (props: Props) => {
   );
 
   return (
-    <DisplayBox headerIcon="" headerText="Final Count">
-      Estimated additions after exclusions and linking
+    <DisplayBox headerIcon="" headerText={Locale.label("finalCount.title", "Final Count")}>
+      {Locale.label("finalCount.help", "Estimated additions after exclusions and linking")}
       {getTable()}
     </DisplayBox>
   );

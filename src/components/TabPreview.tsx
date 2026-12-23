@@ -4,6 +4,7 @@ import { ImportDataInterface } from "../helpers/ImportHelper";
 import { ImportPreview } from "../components";
 import { Loading } from "./ui";
 import { DataSourceType } from "../types";
+import { Locale } from "../helpers/Locale";
 
 interface Props {
   setImportData: (data: ImportDataInterface) => void;
@@ -21,15 +22,15 @@ export const TabPreview = (props: Props) => {
   return (
     <Box>
       <Typography variant="h2" sx={{ mb: 0.5 }}>
-        Preview Your Data
+        {Locale.label("preview.title", "Preview Your Data")}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Review what was found before choosing a destination.
+        {Locale.label("preview.subtitle", "Review what was found before choosing a destination.")}
       </Typography>
 
       {props.importData && <Review data={props.importData} source={props.dataImportSource} change={props.setImportData} />}
       {props.isLoadingSourceData && props.dataImportSource === DataSourceType.B1_DB && (
-        <Loading message="Loading data from B1 database..." />
+        <Loading message={Locale.label("preview.loading", "Loading data from B1 database...")} />
       )}
 
       {props.importData && (
@@ -61,7 +62,7 @@ export const TabPreview = (props: Props) => {
               px: 4
             }}
           >
-            Continue to Destination
+            {Locale.label("preview.continue", "Continue to Destination")}
           </Button>
         </Box>
       )}

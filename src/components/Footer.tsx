@@ -1,5 +1,6 @@
 import React from "react";
 import { Box, Typography } from "@mui/material";
+import { Locale } from "../helpers/Locale";
 
 export const Footer: React.FC = () => (
   <Box sx={{
@@ -10,10 +11,10 @@ export const Footer: React.FC = () => (
   }}>
     <img src="/images/logo-footer.png?v=1" alt="logo" style={{ maxWidth: 300, marginBottom: 20 }} />
     <Typography variant="body2">
-      Phone: 918-994-2638 | support@b1.church
+      {Locale.label("footer.contact", "Phone: 918-994-2638 | support@b1.church")}
     </Typography>
     <Typography variant="body2">
-      {new Date().getFullYear()} © ChurchApps. All rights reserved.
+      {Locale.label("footer.copyright", "{year} © ChurchApps. All rights reserved.", { year: new Date().getFullYear() })}
     </Typography>
   </Box>
 );
