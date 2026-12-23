@@ -256,13 +256,18 @@
     "removeFile": "إزالة",
     "stepProgress": "{current} من {total}",
     "submit": "إرسال",
+    "submitting": "جارٍ الإرسال…",
     "uploadFailed": "تعذر رفع الملف. يرجى المحاولة مرة أخرى.",
+    "uploading": "جارٍ الرفع… {percent}%",
     "uploadsUnavailable": "رفع الملفات غير متاح لهذا النموذج حاليًا."
   },
   "gallery": {
     "aspectRatio": "نسبة العرض إلى الارتفاع",
     "confirmDelete": "هل أنت متأكد من رغبتك في حذف هذه الصورة من المعرض؟",
     "freeForm": "نموذج حر"
+  },
+  "htmlEditor": {
+    "customHtml": "يستخدم هذا البريد الإلكتروني HTML مخصصًا. استخدم HTML Source لتعديله."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

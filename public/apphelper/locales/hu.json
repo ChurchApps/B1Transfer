@@ -256,13 +256,18 @@
     "removeFile": "Eltávolítás",
     "stepProgress": "{current} / {total}",
     "submit": "Beküldés",
+    "submitting": "Küldés…",
     "uploadFailed": "A fájlt nem sikerült feltölteni. Kérjük, próbálja újra.",
+    "uploading": "Feltöltés… {percent}%",
     "uploadsUnavailable": "A fájlfeltöltés jelenleg nem érhető el ennél az űrlapnál."
   },
   "gallery": {
     "aspectRatio": "Oldalarány",
     "confirmDelete": "Biztosan szeretné törölni ezt a képet a katalógusból?",
     "freeForm": "Szabad forma"
+  },
+  "htmlEditor": {
+    "customHtml": "Ez az e-mail egyéni HTML-t használ. A szerkesztéshez használja a HTML Source nézetet."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

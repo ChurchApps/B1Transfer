@@ -256,13 +256,18 @@
     "removeFile": "Удалить",
     "stepProgress": "{current} из {total}",
     "submit": "Представлять на рассмотрение",
+    "submitting": "Отправка…",
     "uploadFailed": "Не удалось загрузить файл. Пожалуйста, попробуйте ещё раз.",
+    "uploading": "Загрузка… {percent}%",
     "uploadsUnavailable": "Загрузка файлов для этой формы сейчас недоступна."
   },
   "gallery": {
     "aspectRatio": "Соотношение сторон",
     "confirmDelete": "Вы уверены, что хотите удалить это изображение из галереи?",
     "freeForm": "Свободная форма"
+  },
+  "htmlEditor": {
+    "customHtml": "В этом письме используется пользовательский HTML. Для редактирования используйте HTML Source."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

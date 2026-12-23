@@ -256,13 +256,18 @@
     "removeFile": "Retirer",
     "stepProgress": "{current} sur {total}",
     "submit": "Soumettre",
+    "submitting": "Envoi en cours…",
     "uploadFailed": "Le fichier n'a pas pu être téléversé. Veuillez réessayer.",
+    "uploading": "Téléversement… {percent} %",
     "uploadsUnavailable": "Le téléversement de fichiers n'est pas disponible pour ce formulaire pour le moment."
   },
   "gallery": {
     "aspectRatio": "Ratio d'aspect",
     "confirmDelete": "Êtes-vous sûr de vouloir supprimer cette image de la galerie ?",
     "freeForm": "Forme libre"
+  },
+  "htmlEditor": {
+    "customHtml": "Cet e-mail utilise du HTML personnalisé. Utilisez HTML Source pour le modifier."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

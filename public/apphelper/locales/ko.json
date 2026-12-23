@@ -256,13 +256,18 @@
     "removeFile": "제거",
     "stepProgress": "{total} 중 {current}",
     "submit": "제출하다",
+    "submitting": "제출 중…",
     "uploadFailed": "파일을 업로드할 수 없습니다. 다시 시도해 주세요.",
+    "uploading": "업로드 중… {percent}%",
     "uploadsUnavailable": "현재 이 양식에서는 파일 업로드를 사용할 수 없습니다."
   },
   "gallery": {
     "aspectRatio": "종횡비",
     "confirmDelete": "갤러리에서 이 이미지를 삭제하시겠습니까?",
     "freeForm": "자유 형식"
+  },
+  "htmlEditor": {
+    "customHtml": "이 이메일은 사용자 지정 HTML을 사용합니다. 편집하려면 HTML Source를 사용하세요."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

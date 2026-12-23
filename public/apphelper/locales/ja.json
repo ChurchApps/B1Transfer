@@ -256,13 +256,18 @@
     "removeFile": "削除",
     "stepProgress": "{total} 中 {current}",
     "submit": "送信",
+    "submitting": "送信中…",
     "uploadFailed": "ファイルをアップロードできませんでした。もう一度お試しください。",
+    "uploading": "アップロード中… {percent}%",
     "uploadsUnavailable": "現在、このフォームではファイルのアップロードを利用できません。"
   },
   "gallery": {
     "aspectRatio": "アスペクト比",
     "confirmDelete": "ギャラリーからこの画像を削除してもよろしいですか?",
     "freeForm": "自由形式"
+  },
+  "htmlEditor": {
+    "customHtml": "このメールはカスタム HTML を使用しています。編集するには HTML Source を使用してください。"
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

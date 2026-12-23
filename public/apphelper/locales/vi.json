@@ -256,13 +256,18 @@
     "removeFile": "Xóa",
     "stepProgress": "{current} / {total}",
     "submit": "Gửi",
+    "submitting": "Đang gửi…",
     "uploadFailed": "Không thể tải tệp lên. Vui lòng thử lại.",
+    "uploading": "Đang tải lên… {percent}%",
     "uploadsUnavailable": "Hiện không thể tải tệp lên cho biểu mẫu này."
   },
   "gallery": {
     "aspectRatio": "Tỉ lệ khung hình",
     "confirmDelete": "Bạn có chắc chắn muốn xóa hình ảnh này khỏi thư viện không?",
     "freeForm": "Hình thức tự do"
+  },
+  "htmlEditor": {
+    "customHtml": "Email này sử dụng HTML tùy chỉnh. Hãy dùng HTML Source để chỉnh sửa."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

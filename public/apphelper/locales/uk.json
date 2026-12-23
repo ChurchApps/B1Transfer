@@ -256,13 +256,18 @@
     "removeFile": "Видалити",
     "stepProgress": "{current} з {total}",
     "submit": "Надіслати",
+    "submitting": "Надсилання…",
     "uploadFailed": "Не вдалося завантажити файл. Будь ласка, спробуйте ще раз.",
+    "uploading": "Завантаження… {percent}%",
     "uploadsUnavailable": "Завантаження файлів для цієї форми зараз недоступне."
   },
   "gallery": {
     "aspectRatio": "Співвідношення сторін",
     "confirmDelete": "Ви впевнені, що хочете видалити це зображення з галереї?",
     "freeForm": "Вільна форма"
+  },
+  "htmlEditor": {
+    "customHtml": "У цьому листі використовується користувацький HTML. Для редагування скористайтеся HTML Source."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

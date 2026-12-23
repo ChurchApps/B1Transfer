@@ -256,13 +256,18 @@
     "removeFile": "Ta bort",
     "stepProgress": "{current} av {total}",
     "submit": "Skicka",
+    "submitting": "Skickar…",
     "uploadFailed": "Filen kunde inte laddas upp. Försök igen.",
+    "uploading": "Laddar upp… {percent} %",
     "uploadsUnavailable": "Filuppladdning är inte tillgänglig för det här formuläret just nu."
   },
   "gallery": {
     "aspectRatio": "Bildförhållande",
     "confirmDelete": "Är du säker på att du vill radera denna bild från galleriet?",
     "freeForm": "Fritt format"
+  },
+  "htmlEditor": {
+    "customHtml": "Det här e-postmeddelandet använder anpassad HTML. Använd HTML Source för att redigera det."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

@@ -256,13 +256,18 @@
     "removeFile": "Fjern",
     "stepProgress": "{current} av {total}",
     "submit": "Send inn",
+    "submitting": "Sender…",
     "uploadFailed": "Filen kunne ikke lastes opp. Prøv igjen.",
+    "uploading": "Laster opp… {percent} %",
     "uploadsUnavailable": "Filopplasting er ikke tilgjengelig for dette skjemaet akkurat nå."
   },
   "gallery": {
     "aspectRatio": "Størrelsesforhold",
     "confirmDelete": "Er du sikker på at du vil slette dette bildet fra galleriet?",
     "freeForm": "Fri form"
+  },
+  "htmlEditor": {
+    "customHtml": "Denne e-posten bruker egendefinert HTML. Bruk HTML Source for å redigere den."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",

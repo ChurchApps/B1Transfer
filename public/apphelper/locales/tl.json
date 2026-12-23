@@ -256,13 +256,18 @@
     "removeFile": "Alisin",
     "stepProgress": "{current} ng {total}",
     "submit": "Ipasa",
+    "submitting": "Isinusumite…",
     "uploadFailed": "Hindi ma-upload ang file. Pakisubukang muli.",
+    "uploading": "Ina-upload… {percent}%",
     "uploadsUnavailable": "Hindi available ang pag-upload ng file para sa form na ito sa ngayon."
   },
   "gallery": {
     "aspectRatio": "Aspect Ratio",
     "confirmDelete": "Sigurado ka bang gusto mong tanggalin ang larawang ito mula sa gallery?",
     "freeForm": "Libreng Form"
+  },
+  "htmlEditor": {
+    "customHtml": "Gumagamit ang email na ito ng custom na HTML. Gamitin ang HTML Source para i-edit ito."
   },
   "iconPicker": {
     "iconsAvailable": "icons available",
