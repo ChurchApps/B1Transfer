@@ -38,6 +38,9 @@ export const B1_PEOPLE_FIELDS = [
   { value: "maritalStatus", label: "Marital Status" },
   { value: "membershipStatus", label: "Membership Status" },
   { value: "householdName", label: "Household/Family Name" },
+  { value: "householdRole", label: "Household Role (Head, Spouse, Child)" },
+  { value: "grade", label: "Grade" },
+  { value: "nametagNotes", label: "Name Tag Notes (allergies, 20 characters)" },
   { value: "groupName", label: "Group Name" },
   { value: "personField", label: "Custom Field (match by name)" },
   { value: "formAnswer", label: "Form Answer (custom field)" }

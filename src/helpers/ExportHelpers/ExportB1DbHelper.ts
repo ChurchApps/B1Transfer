@@ -1,5 +1,5 @@
 import {
-  ImportHelper, ImportPersonInterface, ImportHouseholdInterface
+  ImportHelper, NAMETAG_NOTES_LENGTH, ImportPersonInterface, ImportHouseholdInterface
   , ImportCampusInterface, ImportServiceInterface, ImportServiceTimeInterface
   , ImportGroupInterface, ImportGroupMemberInterface, ImportGroupServiceTimeInterface
   , ImportVisitInterface, ImportSessionInterface, ImportVisitSessionInterface
@@ -267,7 +267,7 @@ const exportPeople = async (exportData: ImportDataInterface, tmpCampuses: Import
     // Column sizes; one over-long cell would fail the whole people batch.
     if (p.grade) p.grade = String(p.grade).slice(0, 16);
     if (p.donorNumber) p.donorNumber = String(p.donorNumber).slice(0, 20);
-    if (p.nametagNotes) p.nametagNotes = String(p.nametagNotes).slice(0, 20);
+    if (p.nametagNotes) p.nametagNotes = String(p.nametagNotes).slice(0, NAMETAG_NOTES_LENGTH);
   });
 
   await runImport("Households", async () => {
