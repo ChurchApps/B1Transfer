@@ -4,6 +4,8 @@ An import/export/conversion tool for B1
 
 [Migration guide, format coverage and rehearsal](deploy/migration.md)
 
+[The B1 backup file format](deploy/backup-format.md)
+
 [Self-hosting, migration review and local SQLite tests](deploy/self-host.md)
 
 ## Get Involved

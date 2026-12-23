@@ -1,3 +1,4 @@
+import type { CampaignInterface, PledgeInterface } from "@churchapps/helpers";
 import type { CsvRow } from "./UploadHelper";
 import { PersonInterface, CampusInterface, ServiceInterface, ServiceTimeInterface, GroupInterface, GroupMemberInterface, GroupServiceTimeInterface, HouseholdInterface, SessionInterface, VisitInterface, VisitSessionInterface, DonationBatchInterface, FundInterface, DonationInterface, FundDonationInterface, ArrayHelper, FormInterface, QuestionInterface, FormSubmissionInterface, AnswerInterface } from "./";
 
@@ -91,8 +92,19 @@ export interface ImportPersonFieldInterface { id?: string, importKey: string, na
 // Custom person field value keyed by field name; resolved to a B1 fieldId at upload, after login.
 export interface ImportPersonFieldValueInterface { personKey: string, fieldName: string, value: string }
 
+export interface ImportCampaignInterface extends CampaignInterface { importKey: string, fundKey?: string }
+export interface ImportPledgeInterface extends PledgeInterface { importKey?: string, campaignKey?: string, personKey?: string }
+// A reference copy of a repeating gift. These are exported but never imported: B1 has no way to store
+// one without changing the live schedule at the payment provider.
+export interface ImportRecurringGiftInterface { id?: string, importKey: string, personId?: string, personKey?: string, provider?: string, customerId?: string, currency?: string }
+export interface ImportRecurringGiftFundInterface { recurringGiftId?: string, recurringGiftKey?: string, fundId?: string, fundKey?: string, amount?: number }
+// One staff note about a person. threadId groups the notes of one conversation.
+export interface ImportNoteInterface { importKey?: string, personKey: string, threadId?: string, confidential?: boolean, author?: string, timeSent?: Date | string, content: string }
+
 export interface ImportDataInterface {
     notices?: string[]
+    // What the signed-in person could not read when the data left B1.
+    omissions?: string[]
     // Source columns with data that has no place in B1.
     ignoredColumns?: string[]
     people: ImportPersonInterface[],
@@ -118,6 +130,11 @@ export interface ImportDataInterface {
     personFieldValues?: ImportPersonFieldValueInterface[]
     householdPickupPeople?: ImportHouseholdPickupInterface[]
     lists?: ImportListInterface[]
+    campaigns?: ImportCampaignInterface[]
+    pledges?: ImportPledgeInterface[]
+    recurringGifts?: ImportRecurringGiftInterface[]
+    recurringGiftFunds?: ImportRecurringGiftFundInterface[]
+    notes?: ImportNoteInterface[]
 }
 
 export class ImportHelper {

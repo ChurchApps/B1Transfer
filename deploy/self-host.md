@@ -31,6 +31,8 @@ docker run --rm -p 127.0.0.1:3102:8080 \
 
 Open `/login` directly and verify network requests use your API. Test the entire transfer with synthetic records in a disposable church before migrating real data.
 
+Serve `.wasm` files as `application/wasm`, which the nginx image above already does. B1 backups load SQLite from the same origin. A content security policy must allow `'wasm-unsafe-eval'` and same-origin workers.
+
 ## Review a migration
 
 1. Back up the destination and verify the backup. Sign in before selecting a file for a database import.

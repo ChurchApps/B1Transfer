@@ -1651,6 +1651,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sqlite.org/sqlite-wasm@npm:3.55.0-build1":
+  version: 3.55.0-build1
+  resolution: "@sqlite.org/sqlite-wasm@npm:3.55.0-build1"
+  checksum: 10c0/d39a215f6bb4f678dcb9f8c432c739d6d4e76ae31d648212824596a5aff0016b50cd9a63bd5ea850514764d15e70a075b5a33ea56142a2623cbbde22630090a5
+  languageName: node
+  linkType: hard
+
 "@types/babel__core@npm:^7.20.5":
   version: 7.20.5
   resolution: "@types/babel__core@npm:7.20.5"
@@ -2028,6 +2035,7 @@ __metadata:
     "@mui/icons-material": "npm:^7.3.11"
     "@mui/material": "npm:^7.3.11"
     "@playwright/test": "npm:^1.59.1"
+    "@sqlite.org/sqlite-wasm": "npm:3.55.0-build1"
     "@types/node": "npm:^24"
     "@types/papaparse": "npm:^5.3.16"
     "@types/react": "npm:^19.1.8"

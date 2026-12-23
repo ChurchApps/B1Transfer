@@ -4,15 +4,15 @@ import { reviewLinks } from "./MigrationReview";
 import { DataSourceType as Format } from "../types";
 
 export const formats: Record<string, string> = {
-  [Format.B1_DB]: "People, households, groups, attendance, gifts, forms, custom fields and lists. Undo covers tracked creates only.",
-  [Format.B1_ZIP]: "Native exchange archive with people, groups, attendance, giving, forms, custom fields and lists. Keep a separate database backup.",
+  [Format.B1_DB]: "People, households, groups, attendance, gifts, notes, forms, custom fields and lists. Undo covers tracked creates only.",
+  [Format.B1_SQLITE]: "One file with people, photos, notes, groups, attendance, giving, campaigns, pledges, recurring gift records, forms, custom fields and lists. It is not encrypted, so store it as carefully as your giving records. Logins, saved payment methods, settings, messages, plans, website content, and archived groups and forms are not included.",
   [Format.PLANNING_CENTER_ZIP]: "People and household columns only. No photos, groups, attendance, giving or forms.",
   [Format.BREEZE_ZIP]: "People, photos, events and giving. No group memberships, attendance or forms.",
   [Format.TITHELY_CSV]: "People, group and giving CSV files. No photos, attendance or forms.",
   [Format.CCB_CSV]: "People and giving CSV files. No photos, groups, attendance or forms."
 };
 export function supported(format: string, key: string) {
-  if (!format || format === Format.B1_DB || format === Format.B1_ZIP || key === "people") return true;
+  if (!format || format === Format.B1_DB || format === Format.B1_SQLITE || key === "people") return true;
   if (key === "donations") return format !== Format.PLANNING_CENTER_ZIP;
   return key === "groups" && (format === Format.BREEZE_ZIP || format === Format.TITHELY_CSV);
 }
@@ -87,8 +87,14 @@ export function subset(data: Data, keep: Set<string>, campus?: string): Data {
   const submissions = new Set(formSubmissions.map(s => s.importKey));
   const sessions = data.sessions.filter(s => !campus || groupKeys.has(s.groupKey || s.groupId));
   const sessionKeys = new Set(sessions.map(s => s.importKey));
+  const recurringGifts = data.recurringGifts?.filter(r => keep.has(r.personKey));
+  const recurringKeys = new Set(recurringGifts?.map(r => r.importKey));
   return {
     ...data,
+    recurringGifts,
+    recurringGiftFunds: data.recurringGiftFunds?.filter(f => recurringKeys.has(f.recurringGiftKey)),
+    pledges: data.pledges?.filter(p => keep.has(p.personKey)),
+    notes: data.notes?.filter(n => keep.has(n.personKey)),
     people,
     visits,
     donations,
@@ -181,7 +187,9 @@ export function planFor(data: Data, decisions: Decisions, householdChoices = new
     people,
     households,
     householdPickupPeople: newPickups(selected.householdPickupPeople?.filter(p => !removed.has(p.householdKey) || joined.has(p.householdKey)), joined, existingPickups),
-    personFieldValues: selected.personFieldValues?.filter(v => !linked.has(v.personKey))
+    personFieldValues: selected.personFieldValues?.filter(v => !linked.has(v.personKey)),
+    // Adding to an existing thread would alert everyone who follows it.
+    notes: selected.notes?.filter(n => !linked.has(n.personKey))
   };
   return { prepared, linked, updates, errors, selected, skipped, joined, splits };
 }
@@ -239,6 +247,8 @@ export function verifyRecords(planned: Data, current: Data) {
   check("Person", planned.people, current.people, p => [norm(p.name?.first), norm(p.name?.last), norm(p.contactInfo?.email), p.householdId]);
   check("Membership", planned.groupMembers, current.groupMembers, m => [m.groupId, m.personId]);
   check("Gift", planned.donations, current.donations, d => [d.personId || "", d.batchId, Number(d.amount), String(d.donationDate).slice(0, 10)]);
+  check("Campaign", planned.campaigns || [], current.campaigns || [], c => [norm(c.name), c.fundId || "", Number(c.goalAmount || 0)]);
+  check("Pledge", planned.pledges || [], current.pledges || [], p => [p.campaignId, p.personId, Number(p.amount)]);
   check("Allocation", planned.fundDonations, current.fundDonations, f => [f.fundId, f.donationId, Number(f.amount)]);
   check("Visit", planned.visits, current.visits, v => v.personId);
   check("Attendance", planned.visitSessions, current.visitSessions, v => [v.visitId, v.sessionId]);

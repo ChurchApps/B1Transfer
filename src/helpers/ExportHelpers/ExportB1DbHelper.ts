@@ -7,8 +7,10 @@ import {
   , ImportFundDonationInterface, ImportDataInterface, ImportFormsInterface
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
   , ImportHouseholdPickupInterface, ImportListInterface
+  , ImportCampaignInterface, ImportPledgeInterface, ImportNoteInterface
 } from "../ImportHelper";
 import { ApiHelper } from "..";
+import { UserHelper } from "@churchapps/apphelper";
 import type { AnswerInterface, ApiListType } from "@churchapps/helpers";
 import type { ListRuleGroupInterface, ListConditionInterface, ListActionInterface } from "../ImportHelper";
 import { runStep } from "./RunStep";
@@ -17,6 +19,9 @@ const BATCH_SIZE = 1000;
 // The hosted Api refuses requests over about 6 MB, and quoting the body on the way in makes it larger.
 // Photos travel inside the people rows, so a few hundred can pass that long before 1000 rows do.
 const BATCH_BYTES = 3 * 1024 * 1024;
+// Photos from a backup are turned into text only while their own request is prepared.
+const PEOPLE_WITH_PHOTOS_BATCH_SIZE = 100;
+const NOTE_BATCH_SIZE = 50;
 // The Api upserts custom field values one row at a time, so keep these requests smaller.
 const PERSON_FIELD_BATCH_SIZE = 200;
 
@@ -169,6 +174,7 @@ const runDatabaseImport = async (
       serviceTime: idMap(campusResult.serviceTimes),
       list: new Map()
     }, runImport);
+    await exportNotes(exportData, tmpPeople, runImport, updateProgress);
     if (updates.length) {
       // Existing people must never enter the create batch or the deletion log.
       activeBatchId = undefined;
@@ -316,19 +322,34 @@ const exportPeople = async (
         p.householdId = p.householdKey ? joined.get(p.householdKey) || households.get(p.householdKey)?.id : undefined;
         p.householdRole = ImportHelper.toHouseholdRole(p.householdRole);
       });
-      await postInBatches("/people", tmpPeople, "MembershipApi", (current, total, isComplete) => {
-        if (isComplete) {
-          updateProgress("People", "complete");
-        } else {
-          updateProgress("People", `running (batch ${current}/${total})`);
-        }
-      });
+      const size = tmpPeople.some(p => p.photo?.startsWith("blob:")) ? PEOPLE_WITH_PHOTOS_BATCH_SIZE : tmpPeople.length;
+      for (let i = 0; i < tmpPeople.length; i += size) {
+        const rows = tmpPeople.slice(i, i + size);
+        const embedded = await embedPhotos(rows);
+        await postInBatches("/people", rows, "MembershipApi", (current, total) => {
+          updateProgress("People", size < tmpPeople.length ? `running (${i} of ${tmpPeople.length})` : `running (batch ${current}/${total})`);
+        });
+        embedded.forEach(p => { delete p.photo; });
+      }
+      updateProgress("People", "complete");
     } else {
       updateProgress("People", "complete");
     }
   }, true);
 
   return tmpPeople;
+};
+
+// The Api takes a photo as a data URL inside the person. Returns the people whose photo was filled in.
+const embedPhotos = async (people: ImportPersonInterface[]) => {
+  const embedded = people.filter(p => p.photo?.startsWith("blob:"));
+  for (const person of embedded) {
+    const bytes = new Uint8Array(await (await fetch(person.photo)).arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    person.photo = "data:image/png;base64," + btoa(binary);
+  }
+  return embedded;
 };
 
 // Custom field targets are typed by name on the Source tab, before login, so they're matched
@@ -681,7 +702,90 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
       updateProgress("Donations", "complete");
     }
   });
+  const tmpCampaigns: ImportCampaignInterface[] = [...(exportData.campaigns || [])];
+  const tmpPledges: ImportPledgeInterface[] = [...(exportData.pledges || [])];
+  await runImport("Campaigns and Pledges", async () => {
+    const funds = indexByImportKey(tmpFunds);
+    tmpCampaigns.forEach(c => { c.fundId = funds.get(c.fundKey)?.id; });
+    await postInBatches("/campaigns", tmpCampaigns, "GivingApi");
+    const campaigns = indexByImportKey(tmpCampaigns);
+    const people = indexByImportKey(tmpPeople);
+    tmpPledges.forEach(p => {
+      p.campaignId = campaigns.get(p.campaignKey).id;
+      p.personId = people.get(p.personKey).id;
+    });
+    await postInBatches("/pledges", tmpPledges, "GivingApi");
+  });
+  // exportData.recurringGifts is deliberately ignored. Saving one through the Api changes the live
+  // schedule at the payment provider, and a copied record would let someone cancel or resume it from here.
   return tmpFunds;
+};
+
+const NOTE_ORIGIN = /^\[Written by .+ on \d{4}-\d{2}-\d{2}\]\n/;
+// The Api stamps new notes with the importer's name and the current time, so the original goes in the text.
+export const noteWithOrigin = (note: ImportNoteInterface) => {
+  const date = ImportHelper.toDateOnly(note.timeSent);
+  if (NOTE_ORIGIN.test(note.content) || (!note.author && !date)) return note.content;
+  return `[Written by ${note.author || "someone"} on ${date || "an unknown date"}]\n${note.content}`;
+};
+
+const exportNotes = async (exportData: ImportDataInterface, tmpPeople: ImportPersonInterface[], runImport: (keyName: string, code: () => void, skipComplete?: boolean) => Promise<void>, updateProgress: (name: string, status: string) => void) => {
+  await runImport("Notes", async () => {
+    const people = indexByImportKey(tmpPeople);
+    const canPostConfidential = UserHelper.checkAccess({ api: "MembershipApi", contentType: "People", action: "View Confidential Notes" });
+    const allowed = (exportData.notes || []).filter(n => canPostConfidential || !n.confidential);
+    const threads = new Map<string, { person: ImportPersonInterface, confidential: boolean, notes: ImportNoteInterface[], id?: string }>();
+    for (const note of allowed) {
+      const person = people.get(note.personKey);
+      if (!person?.id) continue;
+      const key = person.id + (note.confidential ? "|confidential" : "");
+      if (!threads.has(key)) threads.set(key, { person, confidential: !!note.confidential, notes: [] });
+      threads.get(key).notes.push(note);
+    }
+
+    const list = [...threads.values()];
+    for (let i = 0; i < list.length; i += NOTE_BATCH_SIZE) {
+      const batch = list.slice(i, i + NOTE_BATCH_SIZE);
+      const saved: { id?: string }[] = await ApiHelper.post("/conversations", batch.map(t => ({
+        contentType: t.confidential ? "personConfidential" : "person",
+        contentId: t.person.id,
+        title: (t.person.name?.display || [t.person.name?.first, t.person.name?.last].filter(Boolean).join(" ")) + " Notes",
+        visibility: "hidden",
+        allowAnonymousPosts: false
+      })), "MessagingApi");
+      if (!Array.isArray(saved) || saved.length !== batch.length || saved.some(c => !c?.id)) throw new Error("B1 did not confirm the new note threads.");
+      batch.forEach((t, j) => { t.id = saved[j].id; });
+    }
+
+    // One note per thread at a time, oldest first, so a person's notes keep their order.
+    const total = list.reduce((sum, t) => sum + t.notes.length, 0);
+    let done = 0;
+    for (let round = 0; done < total; round++) {
+      const rows = list.filter(t => t.notes[round]).map(t => ({ id: undefined as string | undefined, conversationId: t.id, messageType: "comment", content: noteWithOrigin(t.notes[round]) }));
+      for (let i = 0; i < rows.length; i += NOTE_BATCH_SIZE) {
+        const batch = rows.slice(i, i + NOTE_BATCH_SIZE);
+        await postInBatches("/messages", batch, "MessagingApi");
+        done += batch.length;
+        updateProgress("Notes", `running (${done} of ${total})`);
+      }
+    }
+
+    // B1 Admin finds a person's ordinary notes through the person record.
+    const threadIds = new Map(list.filter(t => !t.confidential).map(t => [t.person.id, t.id]));
+    if (threadIds.size) {
+      const current: ImportPersonInterface[] = (await ApiHelper.get("/people", "MembershipApi")) || [];
+      const updates = current.filter(p => threadIds.has(p.id)).map(p => ({ ...p, conversationId: threadIds.get(p.id) }));
+      if (updates.length !== threadIds.size) throw new Error("B1 did not return everyone whose notes were imported.");
+      const batchId = activeBatchId;
+      // These people are already in the undo batch as creates.
+      activeBatchId = undefined;
+      try {
+        for (const batch of splitBatches(updates)) await ApiHelper.post("/people", batch, "MembershipApi");
+      } finally { activeBatchId = batchId; }
+    }
+    const skipped = (exportData.notes || []).length - allowed.length;
+    updateProgress("Notes", skipped ? `complete (skipped: ${skipped} confidential ${skipped === 1 ? "note" : "notes"} you do not have permission to add)` : "complete");
+  }, true);
 };
 
 const exportAttendance = async (

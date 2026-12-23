@@ -6,6 +6,12 @@ import { ImportGroupInterface, ImportPersonInterface, ImportDonationBatchInterfa
 
 interface Props { importData: ImportDataInterface, triggerRender: number }
 
+// A church can have hundreds of thousands of gifts, more rows than a page can hold.
+const MAX_ROWS = 500;
+const MoreRows = ({ total }: { total: number }) => total > MAX_ROWS
+  ? <Typography variant="body2" sx={{ p: 2, color: "text.secondary" }}>This list shows the start of {total.toLocaleString()} records. All of them are included in the transfer.</Typography>
+  : null;
+
 export const ImportPreview: React.FC<Props> = React.memo((props) => {
   const [activeTab, setActiveTab] = React.useState("people");
 
@@ -17,7 +23,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     if (props.importData.households.length === 0) return null;
 
     const rows = [];
-    for (let i = 0; i < props.importData.households.length; i++) {
+    for (let i = 0; i < props.importData.households.length && rows.length < MAX_ROWS; i++) {
       const household = props.importData.households[i];
       rows.push(
         <TableRow key={`household-${household.importKey}`}>
@@ -28,7 +34,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       );
 
       const members = ImportHelper.getHouseholdMembers(household.importKey, props.importData.people);
-      for (let j = 0; j < members.length; j++) {
+      for (let j = 0; j < members.length && rows.length < MAX_ROWS; j++) {
         const person = members[j];
         const imgTag = (person.photo && person.photo !== "")
           ? <img src={person.photo} className="personPhoto" alt="person" />
@@ -67,9 +73,10 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
           </TableHead>
           <TableBody>{peopleTableRows}</TableBody>
         </Table>
+        <MoreRows total={props.importData.people.length} />
       </TableContainer>
     );
-  }, [peopleTableRows, props.importData.households.length]);
+  }, [peopleTableRows, props.importData.households.length, props.importData.people.length]);
 
   const getMemberCount = useCallback((groupKey: string) => {
     const count = ImportHelper.getGroupMembers(props.importData.groupMembers, groupKey).length;
@@ -159,7 +166,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       );
     }
 
-    const rows = props.importData.sessions.map((session, index) => {
+    const rows = props.importData.sessions.slice(0, MAX_ROWS).map((session, index) => {
       const group: ImportGroupInterface = ImportHelper.getByImportKey(props.importData.groups, session.groupKey);
       const vs = ImportHelper.getVisitSessions(props.importData.visitSessions, session.importKey);
 
@@ -184,6 +191,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
           </TableHead>
           <TableBody>{rows}</TableBody>
         </Table>
+        <MoreRows total={props.importData.sessions.length} />
       </TableContainer>
     );
   }, [props.importData.sessions, props.importData.groups, props.importData.visitSessions]);
@@ -197,7 +205,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       );
     }
 
-    const rows = props.importData.donations.map((donation, index) => {
+    const rows = props.importData.donations.slice(0, MAX_ROWS).map((donation, index) => {
       const batch: ImportDonationBatchInterface = ImportHelper.getByImportKey(props.importData.batches, donation.batchKey);
       const fund: ImportFundInterface = ImportHelper.getByImportKey(props.importData.funds, donation.fundKey);
       const person: ImportPersonInterface = ImportHelper.getByImportKey(props.importData.people, donation.personId);
@@ -228,6 +236,7 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
           </TableHead>
           <TableBody>{rows}</TableBody>
         </Table>
+        <MoreRows total={props.importData.donations.length} />
       </TableContainer>
     );
   }, [props.importData.donations, props.importData.batches, props.importData.funds, props.importData.people]);
@@ -284,7 +293,8 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     const dupeCount = Array.from(nameMap.values()).filter(c => c > 1).reduce((sum, c) => sum + c, 0);
     if (dupeCount > 0) warnings.push(`${dupeCount} potential duplicate people (same first + last name)`);
 
-    const orphanMembers = props.importData.groupMembers.filter(gm => !people.find(p => p.importKey === gm.personKey)).length;
+    const personKeys = new Set(people.map(p => p.importKey));
+    const orphanMembers = props.importData.groupMembers.filter(gm => !personKeys.has(gm.personKey)).length;
     if (orphanMembers > 0) warnings.push(`${orphanMembers} group members with no matching person`);
 
     return warnings;

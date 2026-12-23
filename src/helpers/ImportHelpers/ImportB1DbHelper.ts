@@ -1,4 +1,4 @@
-import { ApiHelper } from "@churchapps/apphelper";
+import { ApiHelper, Permissions, UserHelper } from "@churchapps/apphelper";
 import type { ApiListType, HouseholdInterface } from "@churchapps/helpers";
 import { PersonHelper } from "../PersonHelper";
 
@@ -12,6 +12,8 @@ import {
   , ImportQuestionsInterface, ImportFormSubmissions, ImportAnswerInterface
   , ImportPersonFieldInterface, ImportPersonFieldValueInterface
   , ImportHouseholdPickupInterface, ImportListInterface
+  , ImportCampaignInterface, ImportPledgeInterface, ImportNoteInterface
+  , ImportRecurringGiftInterface, ImportRecurringGiftFundInterface
 } from "../ImportHelper";
 
 // Rows the Api returns for custom person field values, household pickup contacts and saved lists.
@@ -29,8 +31,32 @@ const getRows = async <T>(path: string, api: ApiListType): Promise<T[]> => {
   return rows;
 };
 
-// The source and destination previews may overlap. Keep all rows local to one read.
-const getB1Data = async (): Promise<ImportDataInterface> => {
+interface NoteRow { messageId: string, conversationId: string, contentType: string, contentId: string, displayName?: string, timeSent?: string, content?: string }
+interface SubscriptionFundRow { subscriptionId?: string, fundId?: string, amount?: number }
+
+const NOTES_PER_PAGE = 100;
+// The notes feed cuts longer notes to this length and adds an ellipsis.
+const NOTE_PREVIEW_LENGTH = 300;
+const NOTE_CONCURRENCY = 8;
+
+const { attendanceApi, givingApi, membershipApi } = Permissions;
+const can = UserHelper.checkAccess.bind(UserHelper);
+const viewConfidentialNotes = { api: "MembershipApi", contentType: "People", action: "View Confidential Notes" };
+
+// With `source`, the data is about to leave B1: sections the signed-in person may not read are left out and
+// listed in `omissions`, and long notes are read in full. Without it (previews and checks of the church being
+// written to), a refused read is an error.
+const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> => {
+  const omissions: string[] = [];
+  // Several endpoints answer with a shorter list instead of an error, so permissions are checked here.
+  const omit = (allowed: boolean, label: string) => {
+    if (source && !allowed) omissions.push(label);
+    return !allowed;
+  };
+  const unlessDenied = async (allowed: boolean, label: string, read: () => Promise<unknown>) => {
+    if (omit(allowed, label) && source) return;
+    await read();
+  };
   let people: ImportPersonInterface[] = [];
   const households: ImportHouseholdInterface[] = [];
   let campuses: ImportCampusInterface[] = [];
@@ -54,6 +80,11 @@ const getB1Data = async (): Promise<ImportDataInterface> => {
   let personFieldValues: ImportPersonFieldValueInterface[] = [];
   let householdPickupPeople: ImportHouseholdPickupInterface[] = [];
   let lists: ImportListInterface[] = [];
+  let campaigns: ImportCampaignInterface[] = [];
+  let pledges: ImportPledgeInterface[] = [];
+  let recurringGifts: ImportRecurringGiftInterface[] = [];
+  let recurringGiftFunds: ImportRecurringGiftFundInterface[] = [];
+  const notes: ImportNoteInterface[] = [];
 
   const getCampusServiceTimes = async () => {
     const promises = [];
@@ -66,10 +97,12 @@ const getB1Data = async (): Promise<ImportDataInterface> => {
     serviceTimes.forEach(st => { st.importKey = st.id; st.serviceKey = st.serviceId; });
   };
 
+  const canViewPeople = can(membershipApi.people.view);
   const getPeople = async () => {
+    omit(canViewPeople, "People outside the member directory, and most contact details");
     const [personRows, householdRows] = await Promise.all([
       getRows<ImportPersonInterface>("/people", "MembershipApi"),
-      getRows<HouseholdInterface>("/households", "MembershipApi")
+      source && !canViewPeople ? [] : getRows<HouseholdInterface>("/households", "MembershipApi")
     ]);
     people = personRows;
     const householdNames = new Map<string, string>(householdRows.map(h => [h.id, h.name]));
@@ -222,6 +255,60 @@ const getB1Data = async (): Promise<ImportDataInterface> => {
     });
   };
 
+  const getCampaigns = async () => {
+    campaigns = (await getRows<ImportCampaignInterface>("/campaigns", "GivingApi")).map(c => ({ ...c, importKey: c.id, fundKey: c.fundId }));
+    if (can(givingApi.donations.view)) pledges = (await getRows<ImportPledgeInterface>("/pledges", "GivingApi")).map(p => ({ ...p, importKey: p.id, campaignKey: p.campaignId, personKey: p.personId }));
+  };
+
+  // Read only. Nothing in this app may post to /subscriptions: that changes the schedule at the payment provider.
+  const getRecurringGifts = async () => {
+    if (!can(givingApi.donations.view) || !can(givingApi.donations.viewSummary)) return;
+    const [gifts, funds, customers] = await Promise.all([
+      getRows<ImportRecurringGiftInterface>("/subscriptions", "GivingApi"),
+      getRows<SubscriptionFundRow>("/subscriptionfunds", "GivingApi"),
+      getRows<{ id?: string, provider?: string }>("/customers", "GivingApi")
+    ]);
+    const providers = new Map(customers.map(c => [c.id, c.provider]));
+    recurringGifts = gifts.map(g => ({ id: g.id, importKey: g.id, personKey: g.personId, customerId: g.customerId, currency: g.currency, provider: providers.get(g.customerId) }));
+    recurringGiftFunds = funds.map(f => ({ recurringGiftKey: f.subscriptionId, fundKey: f.fundId, amount: f.amount }));
+  };
+
+  // The Api returns only the kinds of note the signed-in person may open.
+  const getNotes = async () => {
+    let cursor = "";
+    do {
+      const path = `/conversations/notes/feed?section=people&limit=${NOTES_PER_PAGE}` + (cursor ? "&before=" + encodeURIComponent(cursor) : "");
+      const page: { notes?: NoteRow[], cursor?: string } = await ApiHelper.get(path, "MessagingApi");
+      if (!Array.isArray(page?.notes)) throw new Error("Invalid response from MessagingApi " + path);
+      page.notes.forEach(n => notes.push({
+        importKey: n.messageId,
+        personKey: n.contentId,
+        threadId: n.conversationId,
+        confidential: n.contentType === "personConfidential",
+        author: n.displayName,
+        timeSent: n.timeSent,
+        content: n.content || ""
+      }));
+      cursor = page.cursor || "";
+    } while (cursor);
+    // The feed is newest first. Files and imports want the order the notes were written in.
+    notes.reverse();
+    if (!source) return;
+    const threads = [...new Set(notes.filter(n => n.content.length > NOTE_PREVIEW_LENGTH).map(n => n.threadId))].values();
+    await Promise.all(Array.from({ length: NOTE_CONCURRENCY }, async () => {
+      for (const thread of threads) {
+        const messages = await getRows<{ id?: string, content?: string }>("/messages/conversation/" + thread, "MessagingApi");
+        const full = new Map(messages.map(m => [m.id, m.content]));
+        notes.filter(n => n.threadId === thread && n.content.length > NOTE_PREVIEW_LENGTH).forEach(n => {
+          if (!full.has(n.importKey)) throw new Error("A note changed while it was being read. Try again.");
+          n.content = full.get(n.importKey);
+        });
+      }
+    }));
+  };
+  const canViewNotes = can(membershipApi.people.edit);
+  const canViewConfidential = can(viewConfidentialNotes);
+
   const getAttendance = async () => {
     const promises = [];
     promises.push(getRows<ImportSessionInterface>("/sessions", "AttendanceApi").then(data => sessions = data));
@@ -233,18 +320,22 @@ const getB1Data = async (): Promise<ImportDataInterface> => {
   };
 
   // A failed required read must surface in the UI instead of producing a partial backup.
+  omit(canViewNotes, "Notes about people");
+  omit(canViewConfidential, "Confidential notes about people");
+  omit(can(membershipApi.settings.edit), "Restricted custom fields, if the church has any");
+  const canUseForms = can(membershipApi.forms.admin) || can(membershipApi.forms.edit);
+  if (canUseForms) omit(can(membershipApi.forms.admin), "Forms limited to other people");
+  if (canViewPeople) omit(can(givingApi.donations.view), "Lists that use giving, if the church has any");
   await Promise.all([
-    getPeople().then(getHouseholdPickups),
+    getPeople().then(() => (source && !canViewPeople ? undefined : getHouseholdPickups())),
     getCampusServiceTimes(),
     getGroups(),
-    getGroupMembers(),
-    getAttendance(),
-    getDonations(),
-    getForms().then(getQuestions),
-    getFormSubmissions(),
-    getAnswers(),
-    getPersonFields(),
-    getLists()
+    unlessDenied(can(membershipApi.groupMembers.view), "Group members", getGroupMembers),
+    unlessDenied(can(attendanceApi.attendance.view), "Attendance", getAttendance),
+    unlessDenied(can(givingApi.donations.view), "Funds, donations, campaigns, pledges and recurring gifts", () => Promise.all([getDonations(), getCampaigns(), getRecurringGifts()])),
+    unlessDenied(canUseForms, "Forms and form answers", () => Promise.all([getForms().then(getQuestions), getFormSubmissions(), getAnswers()])),
+    unlessDenied(canViewPeople, "Custom fields and lists", () => Promise.all([getPersonFields(), getLists()])),
+    canViewNotes || canViewConfidential ? getNotes() : undefined
   ]);
   linkDonations();
 
@@ -271,7 +362,13 @@ const getB1Data = async (): Promise<ImportDataInterface> => {
     personFields,
     personFieldValues,
     householdPickupPeople,
-    lists
+    lists,
+    campaigns,
+    pledges,
+    recurringGifts,
+    recurringGiftFunds,
+    notes,
+    omissions
   };
 };
 

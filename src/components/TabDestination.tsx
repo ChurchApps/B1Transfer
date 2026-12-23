@@ -11,7 +11,8 @@ import { DataSourceType } from "../types";
 import UserContext from "../UserContext";
 import getB1Data from "../helpers/ImportHelpers/ImportB1DbHelper";
 import generateBreezeZip from "../helpers/ExportHelpers/ExportBreezeZipHelper";
-import generateB1Zip from "../helpers/ExportHelpers/ExportB1ZipHelper";
+import generateB1Sqlite from "../helpers/ExportHelpers/ExportB1SqliteHelper";
+import { Omissions, RecurringGiftNotice } from "./BackupNotices";
 import exportToB1Db, { ImportInterrupted, UndoEntry } from "../helpers/ExportHelpers/ExportB1DbHelper";
 import generatePlanningCenterZip from "../helpers/ExportHelpers/ExportPlanningCenterZipHelper";
 import generateTithelyZip from "../helpers/ExportHelpers/ExportTithelyHelper";
@@ -21,7 +22,7 @@ import { ExportCategoriesInterface } from "../Home";
 
 const destinationFormats: FormatOption[] = [
   { value: DataSourceType.B1_DB, label: "B1 Database", description: "Write directly into your hosted B1 data" },
-  { value: DataSourceType.B1_ZIP, label: "B1 Export Zip", description: "Native transfer archive" },
+  { value: DataSourceType.B1_SQLITE, label: "B1 Backup", description: "One .sqlite file with photos" },
   { value: DataSourceType.BREEZE_ZIP, label: "Breeze Export Zip", description: "People, photos, events and giving" },
   { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: "People and households only" },
   { value: DataSourceType.TITHELY_CSV, label: "Tithe.ly Export", description: "People, giving and group members" },
@@ -99,7 +100,14 @@ export const TabDestination = (props: Props) => {
     const cats = { ...props.exportCategories };
     for (const key of Object.keys(cats) as (keyof ExportCategoriesInterface)[]) cats[key] &&= supported(props.dataExportSource, key);
     const data = props.importData;
+    const file = props.dataExportSource === DataSourceType.B1_SQLITE;
     return {
+      notes: cats.people ? data.notes || [] : [],
+      campaigns: cats.donations ? data.campaigns || [] : [],
+      pledges: cats.donations ? data.pledges || [] : [],
+      // Reference records. They can go into a backup file but never into B1.
+      recurringGifts: cats.donations && file ? data.recurringGifts || [] : [],
+      recurringGiftFunds: cats.donations && file ? data.recurringGiftFunds || [] : [],
       people: cats.people ? data.people : [],
       households: cats.people ? data.households : [],
       personFields: cats.people ? data.personFields || [] : [],
@@ -156,8 +164,10 @@ export const TabDestination = (props: Props) => {
             props.setBatchId(result.batchId);
             break;
           }
-          case DataSourceType.B1_ZIP: {
-            await generateB1Zip(exportData, setProgress);
+          case DataSourceType.B1_SQLITE: {
+            const left = categoryLabels.filter(({ key }) => !props.exportCategories[key]).map(({ label }) => label + " (not selected)");
+            const church = props.dataImportSource === DataSourceType.B1_DB ? context?.userChurch?.church?.name : undefined;
+            await generateB1Sqlite({ ...exportData, omissions: [...(props.importData.omissions || []), ...left] }, setProgress, church);
             break;
           }
           case DataSourceType.BREEZE_ZIP: {
@@ -252,9 +262,11 @@ export const TabDestination = (props: Props) => {
 
       {!!props.importData.notices?.length && <Alert severity="warning">{props.importData.notices.length} source rows were skipped. Review the exclusions in Preview.</Alert>}
       {props.dataExportSource && <>
-        <Alert severity={db || props.dataExportSource === DataSourceType.B1_ZIP ? "info" : "warning"} sx={{ my: 2 }}>
-          {formats[props.dataExportSource]} {!db && props.dataExportSource !== DataSourceType.B1_ZIP && "Other categories and B1-specific fields are omitted. Keep the original archive."}
+        <Alert severity={db || props.dataExportSource === DataSourceType.B1_SQLITE ? "info" : "warning"} sx={{ my: 2 }}>
+          {formats[props.dataExportSource]} {!db && props.dataExportSource !== DataSourceType.B1_SQLITE && "Other categories and B1-specific fields are omitted. Keep the original archive."}
         </Alert>
+        {props.dataExportSource === DataSourceType.B1_SQLITE && <Omissions items={props.importData.omissions} fromB1={props.dataImportSource === DataSourceType.B1_DB} />}
+        {db && <RecurringGiftNotice count={props.importData.recurringGifts?.length} />}
         {empty && <Alert severity="warning">No supported records selected.</Alert>}
         {!!issues.length && <Alert severity="error">Resolve these issues before transferring. Check omitted categories or return to Preview.
           <ul>{issues.slice(0, 20).map((message, i) => <li key={i}>{message}</li>)}</ul>

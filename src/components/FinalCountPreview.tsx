@@ -17,7 +17,7 @@ export const FinalCountPreview = (props: Props) => {
 
   const getRows = () => {
     const rows: ReactElement[] = [];
-    const keys = Object.keys({ ...props.b1Data, ...props.importData });
+    const keys = Object.keys({ ...props.b1Data, ...props.importData }).filter(key => key !== "omissions");
     keys.forEach((key, index) => {
       // Optional categories (custom fields) can be missing from either side.
       const b1Data = props.b1Data[key as keyof ImportDataInterface] || [];

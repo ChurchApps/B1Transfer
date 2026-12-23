@@ -204,25 +204,6 @@ test("a failed database read rejects instead of returning a partial backup", asy
   }
 });
 
-test("a second ZIP preserves split giving and attendance references without database IDs", async () => {
-  const { buildB1ZipFiles } = await import("../ExportHelpers/ExportB1ZipHelper");
-  const zip = new JSZip();
-  zip.file("people.csv", "importKey,firstName,lastName,householdKey,householdName\np,Lee,Quinn,h,Quinn\n");
-  zip.file("groups.csv", "importKey,name\ng,Choir\n");
-  zip.file("attendance.csv", "date,groupKey,personKey\n2026-03-08,g,p\n");
-  zip.file("donations.csv", "donationKey,personKey,batch,date,amount,fund,fundAmount\nd,p,B,2026-03-08,50,General,35\nd,p,B,2026-03-08,50,Music,15\n");
-  const source = await readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
-  const copy = new JSZip();
-  for (const file of await buildB1ZipFiles(source, () => {})) copy.file(file.name, file.contents);
-  const result = await readB1Zip(await copy.generateAsync({ type: "uint8array" }) as unknown as File);
-  assert.equal(result.households[0].name, "Quinn");
-  assert.equal(result.donations.length, 1);
-  assert.deepEqual(result.fundDonations.map(fd => fd.amount), [35, 15]);
-  assert.deepEqual(result.funds.map(f => f.name), ["General", "Music"]);
-  assert.equal(result.visits[0].personKey, "p");
-  assert.equal(result.sessions[0].groupKey, "g");
-});
-
 test("a Breeze people-only archive reads a nested spreadsheet without tags or giving", async () => {
   const { DownloadHelper } = await import("../DownloadHelper");
   const { default: readBreezeZip } = await import("../ImportHelpers/ImportBreezeZipHelper");
@@ -262,18 +243,6 @@ const splitGift = async () => {
   ].join("\n"));
   return readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
 };
-
-test("a fund key matching a different fund's database ID still selects the keyed fund", async () => {
-  const { buildB1ZipFiles } = await import("../ExportHelpers/ExportB1ZipHelper");
-  const { UploadHelper } = await import("../UploadHelper");
-  const data = await splitGift();
-  data.funds[0].id = "99";
-  data.funds[1].id = data.funds[0].importKey;
-  data.donations[0].id = "posted";
-  const files = await buildB1ZipFiles(data, () => {});
-  const rows = UploadHelper.readCsvString(files.find(f => f.name === "donations.csv").contents as string);
-  assert.deepEqual(rows.map(r => [r.fund, r.fundAmount, r.amount]), [["General", "25", "100"], ["Music", "75", "100"]]);
-});
 
 test("Breeze, Tithely and CCB giving exports keep every fund allocation without duplicating the total", async () => {
   const { default: breeze } = await import("../ExportHelpers/ExportBreezeZipHelper");
@@ -423,20 +392,6 @@ test("legacy submission row numbers and repeated answers stay with the right per
   } finally {
     ApiHelper.post = post;
   }
-});
-
-test("a B1 ZIP round trip preserves embedded photos and leaves unassigned people separate", async () => {
-  const { buildB1ZipFiles } = await import("../ExportHelpers/ExportB1ZipHelper");
-  const zip = new JSZip();
-  zip.file("people.csv", "importKey,firstName,lastName,photo\na,Amy,Lee,a.png\nb,Ben,Lee,\n");
-  zip.file("a.png", new Uint8Array([1, 2]));
-  const original = await readB1Zip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
-  const copy = new JSZip();
-  for (const file of await buildB1ZipFiles(original, () => {})) copy.file(file.name, file.contents);
-  const restored = await readB1Zip(await copy.generateAsync({ type: "uint8array" }) as unknown as File);
-  assert.equal(restored.households.length, 0);
-  assert.equal(restored.people[0].photo, "data:image/png;base64,AQI=");
-  assert.ok(!restored.people[1].photo);
 });
 
 test("invalid or repeated household IDs stop an import before assigning people", async () => {

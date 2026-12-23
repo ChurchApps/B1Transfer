@@ -1,5 +1,7 @@
 export enum DataSourceType {
     B1_DB = "b1Db",
+    B1_SQLITE = "b1Sqlite",
+    // Read only. Older versions of this app exported it.
     B1_ZIP = "b1Zip",
     BREEZE_ZIP = "breezeZip",
     PLANNING_CENTER_ZIP = "planingCenterZip",
