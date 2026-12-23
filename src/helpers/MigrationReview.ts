@@ -29,6 +29,10 @@ export function reviewLinks(data: Data) {
   report("Pickup contacts referencing missing households or people", (data.householdPickupPeople || []).filter(p => !households.has(p.householdKey || p.householdId) || (p.personKey && !people.has(p.personKey))).length);
   report("Donations referencing missing donors", data.donations.filter(d => d.personKey && !people.has(d.personKey)).length);
   report("Allocations missing a donation or fund", data.fundDonations.filter(a => !donations.has(a.donationKey || a.donationId) || !funds.has(a.fundKey || a.fundId)).length);
+  const campaigns = keys(data.campaigns || [], "Campaigns");
+  report("Campaigns referencing a missing fund", (data.campaigns || []).filter(c => c.fundKey && !funds.has(c.fundKey)).length);
+  report("Pledges missing a person or campaign", (data.pledges || []).filter(p => !people.has(p.personKey) || !campaigns.has(p.campaignKey)).length);
+  report("Notes missing a person", (data.notes || []).filter(n => !people.has(n.personKey)).length);
   report("Attendance missing a visit or session", data.visitSessions.filter(a => !visits.has(a.visitKey || a.visitId) || !sessions.has(a.sessionKey || a.sessionId)).length);
   return warnings;
 }
