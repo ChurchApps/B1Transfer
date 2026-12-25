@@ -209,6 +209,10 @@
     "peopleZip": "In People, export a list or everyone to CSV with Person ID and the Household columns, so families stay together. If you also export donations to CSV, include the donor's Person ID and choose both files at once.",
     "realm": "Export a custom query as Individual List (.csv) with Individual Id and Family Id, and the Detailed Giving report as CSV. Choose both files at once.",
     "servantKeeper": "Export people and contributions to Excel with Individual ID and Family ID in each, then choose both files at once. Excel files from Servant Keeper stop at 65,535 rows, so split a longer giving history by year.",
+    "acs": "In Searches and Reports, use Advanced Export for people with Individual ID, Family ID, names and contact details, and export the Gift Detail Listing report for giving. Choose both files at once.",
+    "shelbyNext": "In People, open the list, select everyone and choose Export People to CSV with the Full field option. Export giving to CSV with User Id, then choose both files at once.",
+    "subsplash": "In Giving, open Transactions and export them to CSV. Givers are added from the giving file. To bring everyone else, add a people file with first and last names.",
+    "touchPoint": "Search for everyone and use the standard Excel export for people, which has PeopleId and FamilyId. Export donor details or contributions to Excel too, then choose both files at once.",
     "tithelyCsv": "Export people and transactions to CSV, then choose both files at once. Show the donor name, email, date, amount and fund columns before you export transactions. Gifts are matched to people by ID, or by name and email."
   },
   "history": {
@@ -552,7 +556,7 @@
     "here": "here",
     "loadChurch": "Load this church’s data",
     "moving": "Moving from another system?",
-    "movingHelp": "For ChurchTrac, Rock RMS, ACS, Shelby, Church Windows, PowerChurch, ChurchSuite, ParishSOFT or TouchPoint, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers. ChurchTrac leaves out column names, so add a header row first.",
+    "movingHelp": "For ChurchTrac, Rock RMS, Shelby v5, Church Windows, PowerChurch, ChurchSuite, or ParishSOFT, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers. ChurchTrac leaves out column names, so add a header row first.",
     "notDetected": "Could not identify a single format. Choose the source manually.",
     "others": "Older B1 exports and other platforms",
     "peopleZip": "People, households and giving",

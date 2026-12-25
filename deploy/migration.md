@@ -13,7 +13,7 @@ Start with an export from the old system. Keep the original, take a verified bac
 | Breeze | People, tags (as groups), contributions and notes | People, photos, tags with members, and giving |
 | Tithe.ly | People, transactions and groups | People, photos, giving and group membership |
 | CCB / Pushpay | Individuals and Transaction Detail | People, photos and giving |
-| Elvanto, FellowshipOne, Realm, Servant Keeper | People and giving | Not written |
+| Elvanto, FellowshipOne, Realm, Servant Keeper, ACS, ShelbyNext, Subsplash, TouchPoint | People and giving | Not written |
 | Other people lists | CSV or first worksheet of XLS/XLSX. Google Sheets can export CSV. Choose columns for names, contacts, dates, groups, household names and roles, grade, name tag notes, form answers and custom fields | Choose one of the output formats above |
 
 Vendor exports are projections. Keep the original for omitted fields. Check file headers and whether your destination accepts them before a live cutover. For single-amount formats a split gift produces one row per allocation, with the same payment ID. A people-only source cannot recreate giving history. Keep IDs as text and use explicit household IDs where available. Avoid grouping by surname alone.

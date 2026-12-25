@@ -14,7 +14,11 @@ export enum DataSourceType {
     ELVANTO = "elvanto",
     FELLOWSHIP_ONE = "fellowshipOne",
     REALM = "realm",
-    SERVANT_KEEPER = "servantKeeper"
+    SERVANT_KEEPER = "servantKeeper",
+    ACS = "acs",
+    SHELBY_NEXT = "shelbyNext",
+    SUBSPLASH = "subsplash",
+    TOUCHPOINT = "touchPoint"
   }
 
 export interface FieldMapping {

@@ -113,6 +113,7 @@ const loadPeople = (tables: Table[], platform: Platform, data: ImportDataInterfa
   const households = new Map<string, ImportHouseholdInterface>();
   const named = new Set<ImportHouseholdInterface>();
   const seen = new Set<string>();
+  const primaries = new Set<string>();
   const ignored = new Set<string>();
   let nameless = 0;
   let badDates = 0;
@@ -154,6 +155,11 @@ const loadPeople = (tables: Table[], platform: Platform, data: ImportDataInterfa
         nametagNotes: value.notes || undefined
       } as unknown as ImportPersonInterface;
       if (/^https?:\/\//.test(value.photo)) Object.assign(person, { photo: value.photo, photoUpdated: new Date() });
+      // TouchPoint calls both spouses a primary adult.
+      if (/^primary adult$/i.test(value.role)) {
+        person.householdRole = primaries.has(householdKey) ? "Spouse" : "Head";
+        primaries.add(householdKey);
+      }
       data.people.push(person);
 
       const isHead = ImportHelper.toHouseholdRole(person.householdRole) === "Head";
@@ -238,8 +244,8 @@ const loadGroups = (tables: Table[], tags: Table[], data: ImportDataInterface, m
 };
 
 // Money that never arrived.
-const VOID_GIFT = /^(failed|declined|voided?|cancell?ed|refunded|disputed)$/i;
-const isVoid = (row: Row) => VOID_GIFT.test(pick(row, GIFT.status)) || GIFT.voided.some(column => row[column] && !/^(no|n|false|0)$/i.test(row[column]));
+const VOID_GIFT = /^(failed|declined|voided?|cancell?ed|refunded|disputed|balance adjustment)$/i;
+const isVoid = (row: Row) => VOID_GIFT.test(pick(row, GIFT.status)) || /pledge|revers|returned/i.test(pick(row, GIFT.entry)) || GIFT.voided.some(column => row[column] && !/^(no|n|false|0)$/i.test(row[column]));
 
 const loadGifts = (tables: Table[], platform: Platform, data: ImportDataInterface, match: Match, dayFirst: boolean) => {
   const byPayment = new Map<string, ImportDonationInterface>();
@@ -277,9 +283,10 @@ const loadGifts = (tables: Table[], platform: Platform, data: ImportDataInterfac
     return key;
   };
 
+  const fundColumns = platform.fund || GIFT.fund;
   const lacks = (table: Table, ...names: string[][]) => table.rows.length > 0 && !names.flat().some(name => table.columns.includes(name));
   for (const table of tables) {
-    if (lacks(table, GIFT.fund)) data.notices.push(Locale.label("notices.noFund", "No fund column was found in the giving file, so its gifts go to the General fund."));
+    if (lacks(table, fundColumns)) data.notices.push(Locale.label("notices.noFund", "No fund column was found in the giving file, so its gifts go to the General fund."));
     if (lacks(table, GIFT.person, GIFT.payer, GIFT.first, GIFT.last, GIFT.full, GIFT.email)) data.notices.push(Locale.label("notices.noDonor", "No donor column was found in the giving file, so its gifts are anonymous."));
     table.rows.forEach((row, i) => {
       const dateText = pick(row, GIFT.date);
@@ -302,7 +309,7 @@ const loadGifts = (tables: Table[], platform: Platform, data: ImportDataInterfac
       if (!batch) data.batches.push(batch = { importKey: batchKey, name: batchName, batchDate: day } as unknown as typeof batch);
 
       const subfund = pick(row, GIFT.subfund);
-      const fundCell = pick(row, GIFT.fund) || "General";
+      const fundCell = pick(row, fundColumns) || "General";
       const splits = splitFunds(subfund && subfund !== fundCell ? `${fundCell} : ${subfund}` : fundCell, amount);
 
       // One payment to several funds can also be one row for each fund.
@@ -320,7 +327,7 @@ const loadGifts = (tables: Table[], platform: Platform, data: ImportDataInterfac
           amount,
           currency,
           method: pick(row, GIFT.method),
-          methodDetails: pick(row, GIFT.check),
+          methodDetails: pick(row, GIFT.check).replace(/^0+$/, ""),
           notes: pick(row, GIFT.notes)
         } as unknown as ImportDonationInterface;
         gift.person = data.people.find(p => p.importKey === personKey);

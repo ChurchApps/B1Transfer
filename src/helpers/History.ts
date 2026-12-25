@@ -20,6 +20,10 @@ const label = (format: string) => ({
   [Format.FELLOWSHIP_ONE]: "FellowshipOne",
   [Format.REALM]: "Realm",
   [Format.SERVANT_KEEPER]: "Servant Keeper",
+  [Format.ACS]: "ACS",
+  [Format.SHELBY_NEXT]: "ShelbyNext",
+  [Format.SUBSPLASH]: "Subsplash",
+  [Format.TOUCHPOINT]: "TouchPoint",
   [Format.CUSTOM_CSV]: "Spreadsheet"
 })[format as Format];
 export function recordTransfer(from: string, to: string, result: string) {

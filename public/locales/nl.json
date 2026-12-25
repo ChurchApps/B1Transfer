@@ -209,6 +209,10 @@
     "peopleZip": "Exporteer in People een lijst of iedereen naar CSV met Person ID en de Household-kolommen, zodat gezinnen bij elkaar blijven. Exporteert u ook giften naar CSV, neem dan de Person ID van de gever op en kies beide bestanden tegelijk.",
     "realm": "Exporteer een aangepaste query als Individual List (.csv) met Individual Id en Family Id, en het rapport Detailed Giving als CSV. Kies beide bestanden tegelijk.",
     "servantKeeper": "Exporteer personen en giften naar Excel, elk met Individual ID en Family ID, en kies daarna beide bestanden tegelijk. Excel-bestanden uit Servant Keeper stoppen bij 65.535 rijen, dus splits een langere giftgeschiedenis per jaar.",
+    "acs": "Gebruik in Searches and Reports de Advanced Export voor personen met Individual ID, Family ID, namen en contactgegevens, en exporteer het rapport Gift Detail Listing voor giften. Kies beide bestanden tegelijk.",
+    "shelbyNext": "Open de lijst in People, selecteer iedereen en kies Export People to CSV met de optie Full. Exporteer giften naar CSV met User Id en kies daarna beide bestanden tegelijk.",
+    "subsplash": "Open Transactions in Giving en exporteer ze naar CSV. Gevers worden toegevoegd uit het giftenbestand. Voeg een personenbestand met voor- en achternamen toe om ook de anderen mee te nemen.",
+    "touchPoint": "Zoek iedereen op en gebruik de standaard Excel-export voor personen, met PeopleId en FamilyId. Exporteer ook donor details of contributions naar Excel en kies daarna beide bestanden tegelijk.",
     "tithelyCsv": "Exporteer personen en transacties naar CSV en kies daarna beide bestanden tegelijk. Toon de kolommen voor naam, e-mail, datum, bedrag en fonds voordat u transacties exporteert. Giften worden aan personen gekoppeld op ID, of op naam en e-mail."
   },
   "history": {
@@ -552,7 +556,7 @@
     "here": "hier",
     "loadChurch": "Gegevens van deze kerk laden",
     "moving": "Stapt u over van een ander systeem?",
-    "movingHelp": "Exporteer voor ChurchTrac, Rock RMS, ACS, Shelby, Church Windows, PowerChurch, ChurchSuite, ParishSOFT of TouchPoint een spreadsheet met personen. Kies Eigen CSV / Excel en controleer de voorgestelde kolommen. Zo kunt u personen, namen van huishoudens, groepen, aangepaste velden en formulierantwoorden overzetten. ChurchTrac laat kolomnamen weg, dus voeg eerst een kopregel toe.",
+    "movingHelp": "Exporteer voor ChurchTrac, Rock RMS, Shelby v5, Church Windows, PowerChurch, ChurchSuite, of ParishSOFT een spreadsheet met personen. Kies Eigen CSV / Excel en controleer de voorgestelde kolommen. Zo kunt u personen, namen van huishoudens, groepen, aangepaste velden en formulierantwoorden overzetten. ChurchTrac laat kolomnamen weg, dus voeg eerst een kopregel toe.",
     "notDetected": "Er kon niet één indeling worden herkend. Kies zelf de bron.",
     "others": "Oudere B1-exports en andere platforms",
     "peopleZip": "Personen, huishoudens en giften",

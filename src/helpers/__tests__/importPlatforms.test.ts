@@ -130,7 +130,11 @@ test("native giving exports are recognized and keep the giver, date, fund, metho
     [Source.SERVANT_KEEPER, "Tax,Individual ID,First Name,Last Name,E-Mail,Cell Phone,Address,Account Name,Amount,Pay Type,Batch Date,Check #", "Yes,5,Pat,Lee,p@example.org,,,General,20.00,Check,1/4/2026,12"],
     [Source.CCB_CSV, "Transaction ID,Status,Tax Deductible,Payer ID,First Name,Last Name,Email,Mobile Number,Fund Name,Amount,Payment Type,Received On,Payment Reference", "9,Success,Yes,77,Pat,Lee,p@example.org,,General,20.00,Check,1/4/2026,12"],
     [Source.CCB_CSV, "Tax Deductible,Ind ID,Name,COA Category,Amount,Payment Type,Date,Check Number", 'Yes,5,"Lee, Pat",General,20.00,Check,2026-01-04,12'],
-    [Source.FELLOWSHIP_ONE, "Contributor_ID,Contributor_Name,Preferred_Phone,Preferred_Email,Fund,Fund_Type,Received_Date,Type,Reference,Amount", '5,"Lee, Pat",,p@example.org,General,Contribution,01/04/2026,Check,12,20.00']
+    [Source.FELLOWSHIP_ONE, "Contributor_ID,Contributor_Name,Preferred_Phone,Preferred_Email,Fund,Fund_Type,Received_Date,Type,Reference,Amount", '5,"Lee, Pat",,p@example.org,General,Contribution,01/04/2026,Check,12,20.00'],
+    [Source.ACS, "IndvID,Name,Email,Phone,Address1,Address2,CSZ,Description,Amount,FullType,PostDate,Reference", '5,"Lee, Pat",p@example.org,,,,,General,20.00,Check,1/4/2026,12'],
+    [Source.SHELBY_NEXT, "Tax Deductible,User Id,First Name,Last Name,Category,Amount,Payment Method,Note,Date,Check Number", "Yes,5,Pat,Lee,General,20.00,Check,,1/4/2026,12"],
+    [Source.SUBSPLASH, "Donor ID,First name,Last name,email,fund,Gross amount,Payment method,Transaction date,Check number,status", "5,Pat,Lee,p@example.org,General,$20.00,Check,01/04/26,12,succeeded"],
+    [Source.TOUCHPOINT, "NonTaxDed,PeopleId,Name,Fund,ContributionAmount,ContributionType,ContributionDate,CheckNo", '0,5,"Lee, Pat",General,20.00,Check,1/4/2026,12']
   ];
   for (const [source, header, row] of cases) {
     const data = await load(source, csv("giving.csv", header, row));
@@ -139,6 +143,29 @@ test("native giving exports are recognized and keep the giver, date, fund, metho
       [["Pat Lee"], true, 20, "2026-01-04", ["General"], "Check", "12"],
       source + " " + header);
   }
+});
+
+test("TouchPoint's standard people and donor detail exports", async () => {
+  const data = await load(Source.TOUCHPOINT,
+    csv("people.csv", "PeopleId,Title,FirstName,LastName,Address,Address2,City,State,Country,Zip,Email,BirthDate,BirthDay,JoinDate,HomePhone,CellPhone,WorkPhone,MemberStatus,Age,Married,Wedding,FamilyId,FamilyPosition,Gender,School,Grade,Campus", "5,Mr.,Pat,Lee,1 Main St,,Tulsa,OK,,74101,p@example.org,3/9/1980,3/9,1/2/2010,555-0101,555-0100,,Member,46,Married,6/2/2001,2,Primary Adult,Male,,,Main", "6,,Kim,Lee,1 Main St,,Tulsa,OK,,74101,,4/30/2015,4/30,,,,,Just Added,11,Single,,2,Child,Female,,5,Main", "7,,Jo,Lee,1 Main St,,Tulsa,OK,,74101,,5/1/1981,5/1,,,,,Member,45,Married,6/2/2001,2,Primary Adult,Female,,,Main"),
+    csv("giving.csv", "FamilyId,Date,GiverId,CreditGiverId,HeadName,SpouseName,Amount,CheckNo,ContributionDesc,FundId,FundName,BundleHeaderId", "2,1/4/2026,7,5,Pat Lee,Jo Lee,20.00,12,,1,General,44"));
+  const [pat] = data.people;
+  assert.deepEqual([families(data), data.people.map(p => ImportHelper.toHouseholdRole(p.householdRole)), pat.maritalStatus, String(pat.anniversary).slice(0, 10), pat.membershipStatus],
+    [[["Lee", ["Pat", "Kim", "Jo"]]], ["Head", "Child", "Spouse"], "Married", "2001-06-02", "Member"]);
+  const [gift] = data.donations;
+  assert.deepEqual([gift.personKey, gift.amount, gift.methodDetails, data.batches.length, data.funds[0].name], ["7", 20, "12", 1, "General"]);
+});
+
+test("TouchPoint pledges and reversed gifts are not counted as gifts", async () => {
+  const data = await load(Source.TOUCHPOINT, csv("giving.csv", "PeopleId,Name,Fund,ContributionAmount,ContributionType,ContributionDate,CheckNo", ...["Online", "Pledge", "Reversed", "Returned Check"].map((type, i) => `5,Pat Lee,General,${10 + i}.00,${type},1/4/2026,`)));
+  assert.deepEqual(data.donations.map(d => d.amount), [10]);
+});
+
+test("ACS people and gifts are linked by the individual ID", async () => {
+  const data = await load(Source.ACS,
+    csv("people.csv", "Family Number,Individual Number,Individual ID,LastName,FirstName,Address1,Address2,City,State,ZIPCode,HomeEmailAddr,WorkEmailAddr,HomePhone,WorkPhone,CellPhone", "900,1,5,Lee,Pat,1 Main St,,Tulsa,OK,74101,p@example.org,,555-0101,,555-0100", "900,2,6,Lee,Kim,1 Main St,,Tulsa,OK,74101,,,,,"),
+    csv("gifts.csv", "IndvID,Name,Description,Amount,FullType,PostDate,Reference", '6,"Lee, Kim",Missions,20.00,Cash,1/4/2026,'));
+  assert.deepEqual([families(data), data.people[0].contactInfo.email, data.people[0].contactInfo.zip, data.donations[0].personKey, data.funds[0].name], [[["Lee", ["Pat", "Kim"]]], "p@example.org", "74101", "6", "Missions"]);
 });
 
 test("money that went back is left out", async () => {

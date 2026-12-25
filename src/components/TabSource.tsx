@@ -31,6 +31,10 @@ const guide = (source: string) => ({
   [DataSourceType.FELLOWSHIP_ONE]: Locale.label("guides.fellowshipOne", "Export report P9400 for people and G1050 for giving to Excel or CSV, then choose both files at once. Include the individual and household IDs."),
   [DataSourceType.REALM]: Locale.label("guides.realm", "Export a custom query as Individual List (.csv) with Individual Id and Family Id, and the Detailed Giving report as CSV. Choose both files at once."),
   [DataSourceType.SERVANT_KEEPER]: Locale.label("guides.servantKeeper", "Export people and contributions to Excel with Individual ID and Family ID in each, then choose both files at once. Excel files from Servant Keeper stop at 65,535 rows, so split a longer giving history by year."),
+  [DataSourceType.ACS]: Locale.label("guides.acs", "In Searches and Reports, use Advanced Export for people with Individual ID, Family ID, names and contact details, and export the Gift Detail Listing report for giving. Choose both files at once."),
+  [DataSourceType.SHELBY_NEXT]: Locale.label("guides.shelbyNext", "In People, open the list, select everyone and choose Export People to CSV with the Full field option. Export giving to CSV with User Id, then choose both files at once."),
+  [DataSourceType.SUBSPLASH]: Locale.label("guides.subsplash", "In Giving, open Transactions and export them to CSV. Givers are added from the giving file. To bring everyone else, add a people file with first and last names."),
+  [DataSourceType.TOUCHPOINT]: Locale.label("guides.touchPoint", "Search for everyone and use the standard Excel export for people, which has PeopleId and FamilyId. Export donor details or contributions to Excel too, then choose both files at once."),
   [DataSourceType.CUSTOM_CSV]: Locale.label("guides.customCsv", "Use a header row and one person per row. Export Google Sheets as CSV or supply an Excel workbook. Only the first sheet is read. Map columns and check skipped fields before continuing.")
 } as Record<string, string>)[source];
 
@@ -49,7 +53,11 @@ const otherFormats = (): FormatOption[] => [
   { value: DataSourceType.ELVANTO, label: "Elvanto", description: Locale.label("source.ccbCsv", "People and giving") },
   { value: DataSourceType.FELLOWSHIP_ONE, label: "FellowshipOne", description: Locale.label("source.ccbCsv", "People and giving") },
   { value: DataSourceType.REALM, label: "Realm", description: Locale.label("source.ccbCsv", "People and giving") },
-  { value: DataSourceType.SERVANT_KEEPER, label: "Servant Keeper", description: Locale.label("source.ccbCsv", "People and giving") }
+  { value: DataSourceType.SERVANT_KEEPER, label: "Servant Keeper", description: Locale.label("source.ccbCsv", "People and giving") },
+  { value: DataSourceType.ACS, label: "ACS", description: Locale.label("source.ccbCsv", "People and giving") },
+  { value: DataSourceType.SHELBY_NEXT, label: "ShelbyNext", description: Locale.label("source.ccbCsv", "People and giving") },
+  { value: DataSourceType.SUBSPLASH, label: "Subsplash", description: Locale.label("source.ccbCsv", "People and giving") },
+  { value: DataSourceType.TOUCHPOINT, label: "TouchPoint", description: Locale.label("source.ccbCsv", "People and giving") }
 ];
 
 const formatLabel = (source: string) => [...primaryFormats(), ...otherFormats()].find(option => option.value === source)?.label;
@@ -285,7 +293,7 @@ export const TabSource = (props: Props) => {
 
       {props.dataImportSource && inputIsFile && <Alert severity="info" sx={{ my: 2 }}>{guide(props.dataImportSource)}</Alert>}
       {!props.dataImportSource && <details><summary>{Locale.label("source.moving", "Moving from another system?")}</summary>
-        <Typography variant="body2">{Locale.label("source.movingHelp", "For ChurchTrac, Rock RMS, ACS, Shelby, Church Windows, PowerChurch, ChurchSuite, ParishSOFT or TouchPoint, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers. ChurchTrac leaves out column names, so add a header row first.")}</Typography>
+        <Typography variant="body2">{Locale.label("source.movingHelp", "For ChurchTrac, Rock RMS, Shelby v5, Church Windows, PowerChurch, ChurchSuite, or ParishSOFT, export a people spreadsheet. Choose Custom CSV / Excel and review the suggested columns. This route covers people, household names, groups, custom fields and form answers. ChurchTrac leaves out column names, so add a header row first.")}</Typography>
       </details>}
 
       {(props.dataImportSource && inputIsFile && props.importData == null && !showMapping) && (

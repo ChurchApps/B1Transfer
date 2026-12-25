@@ -9,6 +9,10 @@ const platformOf = ({ headers, columns }: Table): Source | undefined => {
   if (headers.includes("individual_id") || has("coveredfees") || has("gross", "createdatdate") || has("locationname", "fundname")) return Source.TITHELY_CSV;
   if (headers.includes("Individual_ID") || headers.includes("Contributor_ID")) return Source.FELLOWSHIP_ONE;
   if (has("breezeid") || has("paymentid", "funds")) return Source.BREEZE_ZIP;
+  if (has("peopleid") || has("creditgiverid")) return Source.TOUCHPOINT;
+  if (has("indvid") || has("homeemailaddr") || has("fulltype", "postdate")) return Source.ACS;
+  if (has("userid", "firstname")) return Source.SHELBY_NEXT;
+  if (has("donorid", "grossamount")) return Source.SUBSPLASH;
   if (has("payerid", "receivedon")) return Source.CCB_CSV;
   if (has("paytype", "batchdate")) return Source.SERVANT_KEEPER;
   if (has("giftdate", "voided")) return Source.REALM;
