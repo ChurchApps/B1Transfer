@@ -12,22 +12,18 @@ import { EnvironmentHelper } from "./helpers";
 import { Home } from "./Home";
 
 export const ControlPanel = () => {
-  console.log("***CONTROL PANEL");
-
   const location = useLocation();
-  if (EnvironmentHelper.Common.GoogleAnalyticsTag !== "") {
-    ReactGA.initialize(EnvironmentHelper.Common.GoogleAnalyticsTag);
-    ReactGA.send({ hitType: "pageview", page: window.location.pathname });
-  }
+  React.useEffect(() => {
+    if (EnvironmentHelper.Common.GoogleAnalyticsTag !== "") ReactGA.initialize(EnvironmentHelper.Common.GoogleAnalyticsTag);
+  }, []);
   React.useEffect(() => {
     if (EnvironmentHelper.Common.GoogleAnalyticsTag !== "") {
       ReactGA.send({ hitType: "pageview", page: location.pathname });
     }
   }, [location]);
 
-  const user = React.useContext(UserContext).user; //to force rerender on login
-  console.log(user === null);
-  //if (user === null) return null;
+  // RequireAuth reads ApiHelper, so signing in has to render this again.
+  React.useContext(UserContext);
   return (
     <Routes>
       <Route path="/logout" element={<Logout />} />

@@ -13,6 +13,7 @@ import { ApiHelper } from "..";
 import { UserHelper } from "@churchapps/apphelper";
 import type { AnswerInterface, ApiListType } from "@churchapps/helpers";
 import type { ListRuleGroupInterface, ListConditionInterface, ListActionInterface } from "../ImportHelper";
+import { eachLimited, hasPhoto, needsCopy, PHOTO_RECORDS, readPhoto, toDataUrl, toPng, uploadToGallery } from "../Photos";
 import { runStep } from "./RunStep";
 import { Locale } from "../Locale";
 
@@ -160,6 +161,7 @@ const runDatabaseImport = async (
     const tmpPeople = await exportPeople(exportData, campusResult.campuses, joined, runImport, updateProgress);
     for (const [importKey, person] of linked) tmpPeople.push({ ...person, importKey });
     const fieldIds = await exportPersonFieldValues(exportData, tmpPeople, runImport, updateProgress);
+    await copyPictures(exportData, runImport, updateProgress);
     await exportHouseholdPickups(exportData, tmpPeople, joined, runImport);
     const tmpGroups = await exportGroups(exportData, tmpPeople, campusResult.campuses, campusResult.serviceTimes, runImport, updateProgress);
     await exportAttendance(exportData, tmpPeople, tmpGroups, campusResult.services, campusResult.serviceTimes, runImport, updateProgress);
@@ -325,16 +327,17 @@ const exportPeople = async (
         p.householdId = p.householdKey ? joined.get(p.householdKey) || households.get(p.householdKey)?.id : undefined;
         p.householdRole = ImportHelper.toHouseholdRole(p.householdRole);
       });
-      const size = tmpPeople.some(p => p.photo?.startsWith("blob:")) ? PEOPLE_WITH_PHOTOS_BATCH_SIZE : tmpPeople.length;
+      let failedPhotos = 0;
+      const size = tmpPeople.some(hasPhoto) ? PEOPLE_WITH_PHOTOS_BATCH_SIZE : tmpPeople.length;
       for (let i = 0; i < tmpPeople.length; i += size) {
         const rows = tmpPeople.slice(i, i + size);
-        const embedded = await embedPhotos(rows);
+        failedPhotos += await embedPhotos(rows);
         await postInBatches("/people", rows, "MembershipApi", (current, total) => {
           updateProgress("People", size < tmpPeople.length ? `running (${Locale.label("progress.count", "{done} of {total}", { done: i, total: tmpPeople.length })})` : `running (${Locale.label("progress.batch", "batch {current}/{total}", { current, total })})`);
         });
-        embedded.forEach(p => { delete p.photo; });
+        rows.forEach(p => { delete p.photo; });
       }
-      updateProgress("People", "complete");
+      updateProgress("People", skippedPhotos(failedPhotos));
     } else {
       updateProgress("People", "complete");
     }
@@ -343,16 +346,43 @@ const exportPeople = async (
   return tmpPeople;
 };
 
-// The Api takes a photo as a data URL inside the person. Returns the people whose photo was filled in.
+// The Api takes a photo as a data URL inside the person. Returns how many photos could not be used.
 const embedPhotos = async (people: ImportPersonInterface[]) => {
-  const embedded = people.filter(p => p.photo?.startsWith("blob:"));
-  for (const person of embedded) {
-    const bytes = new Uint8Array(await (await fetch(person.photo)).arrayBuffer());
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    person.photo = "data:image/png;base64," + btoa(binary);
-  }
-  return embedded;
+  let failed = 0;
+  await eachLimited(people, async person => {
+    const url = hasPhoto(person) ? person.photo : undefined;
+    // A person without a photo must not be saved as having one.
+    delete person.photo;
+    delete person.photoUpdated;
+    if (!url) return;
+    const photo = await readPhoto(url);
+    const png = photo && await toPng(photo);
+    if (png) person.photo = toDataUrl(png);
+    else failed++;
+  });
+  return failed;
+};
+
+const skippedPhotos = (count: number) => (count ? `complete (${Locale.label("progress.picturesSkipped", "skipped: {count} pictures could not be copied", { count })})` : "complete");
+
+// Group, pickup contact and form pictures are links to the church's gallery, so copy the files there first.
+const copyPictures = async (exportData: ImportDataInterface, runImport: (keyName: string, code: () => void, skipComplete?: boolean) => Promise<void>, updateProgress: (name: string, status: string) => void) => {
+  const pending = PHOTO_RECORDS.flatMap(({ rows, folder }) => rows(exportData).filter(row => needsCopy(row, exportData.storage)).map(row => ({ row, folder })));
+  if (!pending.length) return;
+  await runImport("Pictures", async () => {
+    // Groups often share one picture.
+    const copies = new Map<string, Promise<string>>();
+    let failed = 0;
+    await eachLimited(pending, async ({ row, folder }) => {
+      const url = row.photoUrl;
+      if (!copies.has(url)) copies.set(url, readPhoto(url).then(photo => (photo ? uploadToGallery(photo, folder) : undefined)).catch((e): undefined => { console.log("Could not copy a picture", e); return undefined; }));
+      const copied = await copies.get(url);
+      if (!copied) failed++;
+      row.photoUrl = copied || (/^https?:/.test(url) ? url : row.photoLink);
+      delete row.photoLink;
+    });
+    updateProgress("Pictures", skippedPhotos(failed));
+  }, true);
 };
 
 // Custom field targets are typed by name on the Source tab, before login, so they're matched
@@ -726,7 +756,7 @@ const exportDonations = async (exportData: ImportDataInterface, tmpPeople: Impor
 
 const NOTE_ORIGIN = /^\[Written by .+ on \d{4}-\d{2}-\d{2}\]\n/;
 // The Api stamps new notes with the importer's name and the current time, so the original goes in the text.
-export const noteWithOrigin = (note: ImportNoteInterface) => {
+const noteWithOrigin = (note: ImportNoteInterface) => {
   const date = ImportHelper.toDateOnly(note.timeSent);
   if (NOTE_ORIGIN.test(note.content) || (!note.author && !date)) return note.content;
   return `[Written by ${note.author || "someone"} on ${date || "an unknown date"}]\n${note.content}`;

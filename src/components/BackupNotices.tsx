@@ -15,7 +15,7 @@ export const Omissions = ({ items, fromB1 }: { items?: string[], fromB1: boolean
 export const RecurringGiftNotice = ({ count }: { count?: number }) => (count ? (
   <Alert severity="info" sx={{ mt: 1 }} data-testid="recurring-notice">
     {count === 1
-      ? Locale.label("recurring.one", "{count} recurring gift is in this file for reference only and will not be imported. Saving one in B1 changes the live schedule at the payment provider, so this app never does it. Existing schedules keep running at the provider. Donors who are moving to a new church account or provider need to set up their gift again.", { count })
-      : Locale.label("recurring.many", "{count} recurring gifts are in this file for reference only and will not be imported. Saving one in B1 changes the live schedule at the payment provider, so this app never does it. Existing schedules keep running at the provider. Donors who are moving to a new church account or provider need to set up their gift again.", { count })}
+      ? Locale.label("recurring.one", "{count} recurring gift is included for reference only and will not be imported. Saving one in B1 changes the live schedule at the payment provider, so this app never does it. Existing schedules keep running at the provider. Donors who are moving to a new church account or provider need to set up their gift again.", { count })
+      : Locale.label("recurring.many", "{count} recurring gifts are included for reference only and will not be imported. Saving one in B1 changes the live schedule at the payment provider, so this app never does it. Existing schedules keep running at the provider. Donors who are moving to a new church account or provider need to set up their gift again.", { count })}
   </Alert>
 ) : null);

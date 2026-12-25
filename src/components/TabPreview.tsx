@@ -55,12 +55,6 @@ export const TabPreview = (props: Props) => {
             variant="contained"
             color="primary"
             size="large"
-            sx={{
-              textTransform: "none",
-              borderRadius: 2,
-              fontWeight: 600,
-              px: 4
-            }}
           >
             {Locale.label("preview.continue", "Continue to Destination")}
           </Button>

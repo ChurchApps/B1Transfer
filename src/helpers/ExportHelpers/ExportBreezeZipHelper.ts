@@ -1,9 +1,8 @@
 import { donationRows } from "./DonationRows";
-import { UploadHelper, PersonHelper, PersonInterface, DownloadHelper } from "..";
-import { ArrayHelper } from "@churchapps/apphelper";
+import { addPhotos } from "../ZipPhotos";
+import { PersonHelper, DownloadHelper } from "..";
 import {
   ImportHelper
-  , ImportGroupServiceTimeInterface
   , ImportDataInterface
   , ImportHouseholdInterface
 } from "../ImportHelper";
@@ -20,12 +19,10 @@ const generateBreezeZip = async (importData: ImportDataInterface, updateProgress
   const peopleXlxsBuffer = await DownloadHelper.createXlxs(peopleData);
   files.push({ name: peopleFileName, contents: peopleXlxsBuffer });
 
-  await exportPhotos(importData.people, files, runImport);
+  await addPhotos(importData.people, files, updateProgress);
 
-  const groupsFileName = `events-${new Date().toISOString().split("T")[0]}.xlsx`;
-  const eventData = await exportGroups(importData, runImport);
-  const eventXlxsBuffer = await DownloadHelper.createXlxs(eventData);
-  files.push({ name: groupsFileName, contents: eventXlxsBuffer });
+  const tags = await exportTags(importData, runImport);
+  if (tags.length) files.push({ name: `tags-${new Date().toISOString().split("T")[0]}.xlsx`, contents: await DownloadHelper.createWorkbook(tags) });
 
   const donationsFileName = `giving-${new Date().toISOString().split("T")[0]}.xlsx`;
   const dontationData = await exportDonations(importData, runImport);
@@ -81,23 +78,22 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
 
 };
 
-const exportGroups = async (importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  const { groups, groupServiceTimes } = importData;
-  const data: Record<string, unknown>[] = [];
+// Breeze keeps groups as tags, with one sheet for each tag.
+const exportTags = async (importData: ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
+  const sheets: { name: string, rows: object[] }[] = [];
   await runImport("Groups", async () => {
-    groups.forEach((g) => {
-      let serviceTimeIds: string[] = [];
-      const gst: ImportGroupServiceTimeInterface[] = ArrayHelper.getAll(groupServiceTimes, "groupId", g.id);
-      if (gst.length === 0) serviceTimeIds = [""];
-      else gst.forEach((time) => time?.serviceTimeId ? serviceTimeIds.push(time?.serviceTimeId?.toString()) : null );
-      serviceTimeIds.forEach((_serviceTimeId) => {
-        const row = { "Event ID": g.importKey, "Instance ID": g.id, Name: g.name, "Start Date": g.startDate, "End Date": g.endDate };
-        data.push(row);
-      });
-    });
+    const people = new Map(importData.people.map(p => [p.importKey, p]));
+    const members = new Map<string, object[]>();
+    for (const member of importData.groupMembers) {
+      const key = member.groupKey || member.groupId;
+      const person = people.get(member.personKey || member.personId);
+      if (!person) continue;
+      if (!members.has(key)) members.set(key, []);
+      members.get(key).push({ "Person ID": person.importKey, "First Name": person.name.first, "Last Name": person.name.last });
+    }
+    for (const group of importData.groups) sheets.push({ name: group.name, rows: members.get(group.importKey || group.id) || [{ "Person ID": "", "First Name": "", "Last Name": "" }] });
   });
-
-  return data;
+  return sheets;
 };
 
 const exportDonations = async (importData : ImportDataInterface, runImport: (keyName: string, code: () => void) => Promise<void>) => {
@@ -108,7 +104,7 @@ const exportDonations = async (importData : ImportDataInterface, runImport: (key
       const row = {
         Date: donation.donationDate || batch?.batchDate || "",
         Batch: batch?.name || donation.batchKey || "",
-        "Payment ID": "",
+        "Payment ID": donation.importKey || donation.id,
         "Person ID": donation.person?.id || donation.personKey || donation.personId,
         "First Name": donation.person?.name.first,
         "Last Name": donation.person?.name.last,
@@ -125,16 +121,6 @@ const exportDonations = async (importData : ImportDataInterface, runImport: (key
   });
 
   return data;
-};
-
-const exportPhotos = async (people: PersonInterface[], files: { name: string, contents: string | Uint8Array }[], runImport: (keyName: string, code: () => void) => Promise<void>) => {
-  await runImport("Photos", async () => {
-    const result: Promise<void>[] = [];
-    people.forEach((p) => {
-      if (p.photoUpdated !== undefined && p.id && p.photo) result.push(UploadHelper.downloadImageBytes(files, p.id + ".png", p.photo));
-    });
-    await Promise.all(result);
-  });
 };
 
 export default generateBreezeZip;

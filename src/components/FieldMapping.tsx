@@ -9,7 +9,11 @@ interface Props {
   columns: string[];
   sampleData: SheetRow[];
   onConfirm: (mappings: FieldMappingType[], formName: string) => void;
+  onBack: () => void;
 }
+
+// A phone has room for the column and its field only.
+const sampleColumn = { display: { xs: "none", sm: "table-cell" } };
 
 const autoDetectMapping = (column: string): string => {
   const col = column.toLowerCase().trim().replace(/[_-]+/g, " ");
@@ -34,9 +38,9 @@ const autoDetectMapping = (column: string): string => {
     "middle": "name.middle",
     "nickname": "name.nick",
     "nick name": "name.nick",
-    "prefix": "name.title",
-    "title": "name.title",
-    "name prefix": "name.title",
+    "prefix": "name.prefix",
+    "title": "name.prefix",
+    "name prefix": "name.prefix",
     "suffix": "name.suffix",
     "name suffix": "name.suffix",
     "email": "contactInfo.email",
@@ -104,7 +108,7 @@ const autoDetectMapping = (column: string): string => {
   return map[col] || "";
 };
 
-export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm }) => {
+export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm, onBack }) => {
   const [mappings, setMappings] = useState<FieldMappingType[]>([]);
   const [formName, setFormName] = useState<string>("Imported Data");
 
@@ -143,7 +147,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
 
   return (
     <Box>
-      <Typography variant="h3" sx={{ mb: 1 }}>
+      <Typography variant="h2" sx={{ mb: 0.5 }}>
         {Locale.label("mapping.title", "Map Your Fields")}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -186,7 +190,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
           <TableHead>
             <TableRow>
               <TableCell sx={{ fontWeight: 600 }}>{Locale.label("mapping.yourColumn", "Your Column")}</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>{Locale.label("mapping.sample", "Sample Data")}</TableCell>
+              <TableCell sx={{ ...sampleColumn, fontWeight: 600 }}>{Locale.label("mapping.sample", "Sample Data")}</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>{Locale.label("mapping.mapsTo", "Maps To")}</TableCell>
             </TableRow>
           </TableHead>
@@ -196,9 +200,9 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
                 <TableCell>
                   <Typography variant="body2" sx={{ fontWeight: 500 }}>{mapping.sourceColumn}</Typography>
                 </TableCell>
-                <TableCell>
+                <TableCell sx={sampleColumn}>
                   <Chip
-                    label={sampleData[0]?.[mapping.sourceColumn] ?? "—"}
+                    label={sampleData.map(row => String(row[mapping.sourceColumn] ?? "")).find(Boolean) || "—"}
                     size="small"
                     variant="outlined"
                     sx={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }}
@@ -209,7 +213,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
                     size="small"
                     value={mapping.targetField}
                     onChange={(e) => handleChange(i, e.target.value)}
-                    sx={{ minWidth: 200 }}
+                    sx={{ width: { xs: 170, sm: 200 } }}
                     displayEmpty
                   >
                     {fields.map(f => (
@@ -224,7 +228,7 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
                       onChange={(e) => handleCustomFieldNameChange(i, e.target.value)}
                       error={!mapping.customFieldName?.trim()}
                       helperText={!mapping.customFieldName?.trim() ? Locale.label("mapping.b1FieldRequired", "Field name is required") : ""}
-                      sx={{ ml: 1, minWidth: 180 }}
+                      sx={{ ml: { xs: 0, sm: 1 }, mt: { xs: 1, sm: 0 }, width: { xs: 170, sm: 200 } }}
                     />
                   )}
                 </TableCell>
@@ -234,14 +238,16 @@ export const FieldMappingUI: React.FC<Props> = ({ columns, sampleData, onConfirm
         </Table>
       </TableContainer>
 
-      <Button
-        variant="contained"
-        disabled={conflict || !hasName || !formNameValid || !personFieldsValid}
-        onClick={() => onConfirm(mappings, formName.trim())}
-        sx={{ textTransform: "none", borderRadius: 2, fontWeight: 600, px: 4 }}
-      >
-        {Locale.label("mapping.confirm", "Confirm Mapping & Import ({count} fields mapped)", { count: mappedCount })}
-      </Button>
+      <Box sx={{ mt: 3, display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 1 }}>
+        <Button variant="outlined" onClick={onBack}>{Locale.label("mapping.back", "Choose another file")}</Button>
+        <Button
+          variant="contained"
+          disabled={conflict || !hasName || !formNameValid || !personFieldsValid}
+          onClick={() => onConfirm(mappings, formName.trim())}
+        >
+          {Locale.label("mapping.confirm", "Confirm Mapping & Import ({count} fields mapped)", { count: mappedCount })}
+        </Button>
+      </Box>
     </Box>
   );
 };

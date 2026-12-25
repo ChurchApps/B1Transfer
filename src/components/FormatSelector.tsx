@@ -1,6 +1,6 @@
 import React from "react";
 import { Box, Card, CardActionArea, Stack, SvgIconProps, Typography } from "@mui/material";
-import { Storage, FolderZip, Air, EventNote, GridOn, Paid, Groups, SaveAlt } from "@mui/icons-material";
+import { Storage, FolderZip, Air, EventNote, GridOn, Paid, Groups, SaveAlt, Church, Diversity3, Handshake, MenuBook } from "@mui/icons-material";
 import { DataSourceType } from "../types";
 
 const ICONS: Record<string, React.ReactElement<SvgIconProps>> = {
@@ -11,7 +11,11 @@ const ICONS: Record<string, React.ReactElement<SvgIconProps>> = {
   [DataSourceType.PLANNING_CENTER_ZIP]: <EventNote />,
   [DataSourceType.CUSTOM_CSV]: <GridOn />,
   [DataSourceType.TITHELY_CSV]: <Paid />,
-  [DataSourceType.CCB_CSV]: <Groups />
+  [DataSourceType.CCB_CSV]: <Groups />,
+  [DataSourceType.ELVANTO]: <Diversity3 />,
+  [DataSourceType.FELLOWSHIP_ONE]: <Handshake />,
+  [DataSourceType.REALM]: <Church />,
+  [DataSourceType.SERVANT_KEEPER]: <MenuBook />
 };
 
 export interface FormatOption {

@@ -1,6 +1,8 @@
 import type { CampaignInterface, PledgeInterface } from "@churchapps/helpers";
 import type { CsvRow } from "./UploadHelper";
-import { PersonInterface, CampusInterface, ServiceInterface, ServiceTimeInterface, GroupInterface, GroupMemberInterface, GroupServiceTimeInterface, HouseholdInterface, SessionInterface, VisitInterface, VisitSessionInterface, DonationBatchInterface, FundInterface, DonationInterface, FundDonationInterface, ArrayHelper, FormInterface, QuestionInterface, FormSubmissionInterface, AnswerInterface } from "./";
+// The backup worker loads this file, so it must not pull in apphelper, which needs a page.
+import { ArrayHelper } from "@churchapps/helpers";
+import type { PersonInterface, CampusInterface, ServiceInterface, ServiceTimeInterface, GroupInterface, GroupMemberInterface, GroupServiceTimeInterface, HouseholdInterface, SessionInterface, VisitInterface, VisitSessionInterface, DonationBatchInterface, FundInterface, DonationInterface, FundDonationInterface, FormInterface, QuestionInterface, FormSubmissionInterface, AnswerInterface } from "./";
 
 export interface ImportCampusInterface extends CampusInterface { importKey: string }
 export interface ImportServiceInterface extends ServiceInterface { importKey: string, campusKey?: string }
@@ -105,6 +107,8 @@ export interface ImportDataInterface {
     notices?: string[]
     // What the signed-in person could not read when the data left B1.
     omissions?: string[]
+    // Where the source church's server keeps its pictures, when the data was read straight from B1.
+    storage?: { contentRoot: string, churchId?: string }
     // Source columns with data that has no place in B1.
     ignoredColumns?: string[]
     people: ImportPersonInterface[],
@@ -139,15 +143,7 @@ export interface ImportDataInterface {
 
 export class ImportHelper {
   //get one
-  static getPerson(people: ImportPersonInterface[], importKey: string) { return ArrayHelper.getOne(people, "importKey", importKey) as ImportPersonInterface; }
-  static getServiceTime(serviceTimes: ImportServiceTimeInterface[], importKey: string) { return ArrayHelper.getOne(serviceTimes, "importKey", importKey) as ImportServiceTimeInterface; }
   static getByImportKey<T>(items: T[], importKey: string): T { return ArrayHelper.getOne(items, "importKey", importKey); }
-  static getById<T>(items: T[], id: string): T { return ArrayHelper.getOne(items, "id", id); }
-  // The id of the household with this import key, or undefined when the key is blank or unmatched.
-  static householdIdFor(households: { id?: string, importKey?: string }[], householdKey?: string): string | undefined {
-    if (!householdKey) return undefined;
-    return this.getByImportKey(households, householdKey)?.id;
-  }
 
   // Normalizes a typed date ("9/17/1994", "1994-09-17", "Sep 17, 1994") to the YYYY-MM-DD form
   // the Api stores for date-only fields. Returns undefined for blank or unparseable input.
@@ -208,18 +204,6 @@ export class ImportHelper {
       default: return text || undefined;
     }
   }
-
-  //get all
-  static getVisitSessions(visitSessions: ImportVisitSessionInterface[], sessionKey: string) { return ArrayHelper.getAll(visitSessions, "sessionKey", sessionKey) as ImportServiceTimeInterface[]; }
-  static getGroupServiceTimesByGroupKey(groupServiceTimes: ImportGroupServiceTimeInterface[], groupKey: string) { return ArrayHelper.getAll(groupServiceTimes, "groupKey", groupKey) as ImportGroupServiceTimeInterface[]; }
-  static getGroupMembers(groupMembers: ImportGroupMemberInterface[], groupKey: string) { return ArrayHelper.getAll(groupMembers, "groupKey", groupKey) as ImportGroupMemberInterface[]; }
-  static getServices(services: ImportServiceInterface[], campusKey: string) { return ArrayHelper.getAll(services, "campusKey", campusKey) as ImportServiceInterface[]; }
-  static getServiceTimes(serviceTimes: ImportServiceTimeInterface[], serviceKey: string) { return ArrayHelper.getAll(serviceTimes, "serviceKey", serviceKey) as ImportServiceTimeInterface[]; }
-  static getGroupServiceTimes(groupServiceTimes: ImportGroupServiceTimeInterface[], serviceTimeKey: string) { return ArrayHelper.getAll(groupServiceTimes, "serviceTimeKey", serviceTimeKey) as ImportGroupServiceTimeInterface[]; }
-  static getHouseholdMembers(householdKey: string, people: ImportPersonInterface[]) {
-    const result = ArrayHelper.getAll(people, "householdKey", householdKey) as ImportPersonInterface[];
-    return result;
-  };
 
   //get or create
   static getOrCreateFund(funds: ImportFundInterface[], name: string, details?: { taxDeductible?: boolean, visible?: boolean }) {

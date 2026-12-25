@@ -1,16 +1,27 @@
 import Papa from "papaparse";
-import { Locale } from "./Locale";
 
 // One parsed CSV row, keyed by header. Blank cells are removed by getStrippedRecord.
 export type CsvRow = Record<string, string>;
-// One parsed spreadsheet row. Dates are normalized to ISO strings; other cells keep their XLSX type.
+// One parsed spreadsheet row. Dates are YYYY-MM-DD; other cells keep their XLSX type.
 export type SheetRow = Record<string, string | number | boolean>;
 
 export class UploadHelper {
 
   static async readZip(file: File) {
     const { default: JSZip } = await import("jszip");
-    return JSZip.loadAsync(file);
+    return JSZip.loadAsync(file.arrayBuffer ? await file.arrayBuffer() : file);
+  }
+
+  // Several exports chosen together are read like the same files in a ZIP.
+  static async bundle(files: File[]) {
+    const { default: JSZip } = await import("jszip");
+    const zip = new JSZip();
+    for (const [i, file] of files.entries()) {
+      const inner = /\.zip$/i.test(file.name) ? await JSZip.loadAsync(await file.arrayBuffer()) : undefined;
+      if (!inner) zip.file(`${i}/${file.name}`, await file.arrayBuffer());
+      else for (const entry of Object.values(inner.files)) if (!entry.dir) zip.file(`${i}/${entry.name}`, await entry.async("uint8array"));
+    }
+    return new File([await zip.generateAsync({ type: "arraybuffer" })], "files.zip");
   }
 
   static async zipFiles(files: { name: string, contents: string | Uint8Array }[], zipFileName: string) {
@@ -37,47 +48,6 @@ export class UploadHelper {
     setTimeout(() => URL.revokeObjectURL(url), 40000);
   }
 
-  static downloadImageBytes(files: { name: string, contents: string | Uint8Array }[], name: string, url: string) {
-    return new Promise<void>((resolve, reject) => {
-      try {
-        const oReq = new XMLHttpRequest();
-        oReq.open("GET", url, true);
-        oReq.responseType = "blob";
-        oReq.timeout = 30000;
-        // A failed photo is skipped so one bad image can't hang the whole export.
-        const skip = () => { console.log("Could not download image: " + url); resolve(); };
-        oReq.onerror = skip;
-        oReq.ontimeout = skip;
-        oReq.onabort = skip;
-        oReq.onload = async () => {
-          if (oReq.status < 200 || oReq.status >= 300) { skip(); return; }
-          try {
-            const blob = new Blob([oReq.response], { type: "image/png" });
-            const buffer = this.toBuffer(await blob.arrayBuffer());
-            files.push({ name: name, contents: buffer });
-            resolve();
-          } catch {
-            skip();
-          }
-        };
-        oReq.send();
-      } catch (e) {
-        console.log(e);
-        reject(new DOMException(Locale.label("errors.imageDownload", "Could not download image.")));
-      }
-    });
-  }
-
-  static toBuffer(ab: ArrayBuffer) {
-    return new Uint8Array(ab);
-  }
-
-  static async getCsv(files: FileList, fileName: string) {
-    const file = this.getFile(files, fileName);
-    if (file !== null) return await this.readCsv(file);
-    else return null;
-  }
-
   static readCsvString<T = CsvRow>(csv: string) {
     const result: T[] = [];
     const data = Papa.parse<T>(csv, {
@@ -93,72 +63,25 @@ export class UploadHelper {
     return result;
   }
 
-  static readCsv(file: File): Promise<unknown> {
-    const reader = new FileReader();
-    return new Promise((resolve, reject) => {
-      reader.onload = () => {
-        const result = [];
-        const csv = reader.result.toString();
-        const data = Papa.parse<CsvRow>(csv, { header: true });
-
-        for (let i = 0; i < data.data.length; i++) {
-          const r: CsvRow = this.getStrippedRecord(data.data[i]);
-          result.push(r);
-        }
-        resolve(result);
-      };
-      reader.onerror = () => {
-        reader.abort();
-        reject(new DOMException("Problem parsing input file."));
-      };
-      reader.readAsText(file);
-    });
-  }
-
-  static async readXlsx(arrayBuffer: ArrayBuffer) {
+  // The first sheet as one record per row. Dates become YYYY-MM-DD.
+  static async readFirstSheet(bytes: ArrayBuffer): Promise<SheetRow[]> {
     const XLSX = await import("xlsx");
-    // cellDates so Excel date serials (e.g. 26148) become real dates instead of being
-    // read as the bare number — otherwise new Date("26148") parses it as the year 26148.
-    const workbook = XLSX.read(arrayBuffer, { cellDates: true });
-    const worksheets = Object.values(workbook.Sheets);
-    const data: Record<string, SheetRow[]> = {};
-    const sheetNames = workbook.SheetNames;
-    worksheets.forEach((sheet, i) => {
-      const rows = XLSX.utils.sheet_to_json<Record<string, string | number | boolean | Date>>(sheet, { header: 0 });
-      // Normalize dates to ISO strings so downstream (mapping UI, CSV mapper) stays string-only.
-      rows.forEach(r => Object.keys(r).forEach(k => { if (r[k] instanceof Date) r[k] = (r[k] as Date).toISOString(); }));
-      data[sheetNames[i]] = rows as SheetRow[];
-    });
-    return data;
+    // UTC keeps a date on the same day in every time zone.
+    const workbook = XLSX.read(bytes, { cellDates: true, UTC: true });
+    // Without a default, a cell that is blank in the first row would hide its whole column.
+    const rows = XLSX.utils.sheet_to_json<Record<string, string | number | boolean | Date>>(workbook.Sheets[workbook.SheetNames[0]], { defval: "", UTC: true });
+    return rows.map(row => Object.fromEntries(Object.entries(row).map(([column, cell]) => [column, cell instanceof Date ? cell.toISOString().slice(0, 10) : cell])));
   }
 
-  static getFile(files: FileList, fileName: string) {
-    for (let i = 0; i < files.length; i++) if (files[i].name === fileName) return files[i];
-    return null;
-  }
-
-  static readBinary(file: File) {
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => { resolve(reader.result.toString()); };
-      reader.onerror = () => { reject(new DOMException("Error reading image")); };
-      reader.readAsArrayBuffer(file);
-    });
-  }
-
-  static readImage(files: FileList, photoUrl: string) {
-    return new Promise<string>((resolve, reject) => {
-      const match = false;
-      for (let i = 0; i < files.length; i++) {
-        if (files[i].name === photoUrl) {
-          const reader = new FileReader();
-          reader.onload = () => { resolve(reader.result.toString()); };
-          reader.onerror = () => { reject(new DOMException("Error reading image")); };
-          reader.readAsDataURL(files[i]);
-        }
-      }
-      if (match) reject(new DOMException("Did not find image"));
-    });
+  // Every sheet as rows of plain text cells, header included. Dates become YYYY-MM-DD.
+  static async readCells(bytes: Uint8Array) {
+    const XLSX = await import("xlsx");
+    // UTC keeps a date on the same day in every time zone.
+    const workbook = XLSX.read(bytes, { cellDates: true, UTC: true });
+    return Object.fromEntries(workbook.SheetNames.map(name => {
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets[name], { header: 1, defval: "", UTC: true });
+      return [name, rows.map(row => row.map(cell => (cell instanceof Date ? cell.toISOString().slice(0, 10) : String(cell ?? ""))))];
+    }));
   }
 
   static getStrippedRecord<T>(r: T): T {

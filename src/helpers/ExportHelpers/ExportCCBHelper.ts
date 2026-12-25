@@ -5,6 +5,7 @@ import {
   , ImportHouseholdInterface
 } from "../ImportHelper";
 import Papa from "papaparse";
+import { addPhotos } from "../ZipPhotos";
 import { runStep } from "./RunStep";
 
 const generateCCBZip = async (importData: ImportDataInterface, updateProgress: (name: string, status: string) => void) => {
@@ -15,6 +16,7 @@ const generateCCBZip = async (importData: ImportDataInterface, updateProgress: (
 
   const peopleCsv = await exportPeople(importData, runImport);
   files.push({ name: "people.csv", contents: peopleCsv });
+  await addPhotos(importData.people, files, updateProgress);
 
   if (importData.donations.length > 0) {
     const givingCsv = await exportDonations(importData, runImport);
@@ -40,13 +42,14 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         "Last Name": p.name?.last ?? "",
         "Middle Name": p.name?.middle ?? "",
         "Nickname": p.name?.nick ?? "",
-        "Prefix": p.name?.title ?? "",
+        "Prefix": p.name?.prefix ?? "",
         "Suffix": p.name?.suffix ?? "",
         "Email": p.contactInfo?.email ?? "",
         "Home Phone": p.contactInfo?.homePhone ?? "",
         "Mobile Phone": p.contactInfo?.mobilePhone ?? "",
         "Work Phone": p.contactInfo?.workPhone ?? "",
         "Mailing Street": p.contactInfo?.address1 ?? "",
+        "Mailing Street 2": p.contactInfo?.address2 ?? "",
         "Mailing City": p.contactInfo?.city ?? "",
         "Mailing State": p.contactInfo?.state ?? "",
         "Mailing Zip": p.contactInfo?.zip ?? "",
@@ -69,6 +72,8 @@ const exportDonations = async (importData: ImportDataInterface, runImport: (keyN
     for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
       const row: Record<string, string> = {
         "Individual ID": donation.personKey ?? donation.person?.id ?? "",
+        "Transaction ID": donation.importKey || donation.id || "",
+        "Batch Name": batch?.name ?? "",
         "Transaction Date": String(donation.donationDate || batch?.batchDate || ""),
         "Amount": (fundAmount ?? donation.amount)?.toString() ?? "",
         "Fund": fund?.name ?? "",

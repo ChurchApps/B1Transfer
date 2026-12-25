@@ -13,6 +13,18 @@ const MoreRows = ({ total }: { total: number }) => total > MAX_ROWS
   ? <Typography variant="body2" sx={{ p: 2, color: "text.secondary" }}>{Locale.label("preview.moreRows", "This list shows the start of {count} records. All of them are included in the transfer.", { count: total.toLocaleString() })}</Typography>
   : null;
 
+// Dates are stored as midnight UTC, which is still the day before in the Americas.
+const prettyDay = (date: Date | string) => {
+  const day = ImportHelper.toDateOnly(date);
+  return day ? DateHelper.prettyDate(new Date(day + "T00:00:00")) : "";
+};
+
+function countBy<T>(rows: T[], keyOf: (row: T) => string) {
+  const counts = new Map<string, number>();
+  rows.forEach(row => counts.set(keyOf(row), (counts.get(keyOf(row)) || 0) + 1));
+  return counts;
+}
+
 const contentType = (type: string) => {
   switch (type) {
     case "person": return Locale.label("preview.contentPerson", "person");
@@ -29,11 +41,24 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
   }, []);
 
   const peopleTableRows = useMemo(() => {
-    if (props.importData.households.length === 0) return null;
+    const members = new Map(props.importData.households.map((h): [string, ImportPersonInterface[]] => [h.importKey, []]));
+    const alone: ImportPersonInterface[] = [];
+    props.importData.people.forEach(p => (members.get(p.householdKey) || alone).push(p));
 
-    const rows = [];
-    for (let i = 0; i < props.importData.households.length && rows.length < MAX_ROWS; i++) {
-      const household = props.importData.households[i];
+    const rows: React.ReactElement[] = [];
+    const addPerson = (person: ImportPersonInterface) => {
+      if (rows.length < MAX_ROWS) {
+        rows.push(
+          <TableRow key={`person-${person.importKey}`}>
+            <TableCell>{person.photo && <img src={person.photo} className="personPhoto" alt={Locale.label("preview.photoAlt", "person")} />}</TableCell>
+            <TableCell>{person.name.first}</TableCell>
+            <TableCell>{person.name.last}</TableCell>
+          </TableRow>
+        );
+      }
+    };
+    for (const household of props.importData.households) {
+      if (rows.length >= MAX_ROWS) break;
       rows.push(
         <TableRow key={`household-${household.importKey}`}>
           <TableCell colSpan={3}>
@@ -41,56 +66,27 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
           </TableCell>
         </TableRow>
       );
-
-      const members = ImportHelper.getHouseholdMembers(household.importKey, props.importData.people);
-      for (let j = 0; j < members.length && rows.length < MAX_ROWS; j++) {
-        const person = members[j];
-        const imgTag = (person.photo && person.photo !== "")
-          ? <img src={person.photo} className="personPhoto" alt={Locale.label("preview.photoAlt", "person")} />
-          : null;
-
-        rows.push(
-          <TableRow key={`person-${person.importKey || person.name.first + person.name.last + j}`}>
-            <TableCell>{imgTag}</TableCell>
-            <TableCell>{person.name.first}</TableCell>
-            <TableCell>{person.name.last}</TableCell>
-          </TableRow>
-        );
-      }
+      members.get(household.importKey).forEach(addPerson);
     }
+    alone.forEach(addPerson);
     return rows;
   }, [props.importData.households, props.importData.people]);
 
-  const getPeopleTable = useMemo(() => {
-    if (props.importData.households.length === 0) {
-      return (
-        <Box sx={{ textAlign: "center", py: 8, color: "text.secondary" }}>
-          <Typography variant="body1">{Locale.label("preview.noPeople", "No people will be imported")}</Typography>
-        </Box>
-      );
-    }
-
-    return (
-      <TableContainer sx={{ bgcolor: "background.paper" }}>
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell>{Locale.label("columns.photo", "Photo")}</TableCell>
-              <TableCell>{Locale.label("columns.firstName", "First Name")}</TableCell>
-              <TableCell>{Locale.label("columns.lastName", "Last Name")}</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>{peopleTableRows}</TableBody>
-        </Table>
-        <MoreRows total={props.importData.people.length} />
-      </TableContainer>
-    );
-  }, [peopleTableRows, props.importData.households.length, props.importData.people.length]);
-
-  const getMemberCount = useCallback((groupKey: string) => {
-    const count = ImportHelper.getGroupMembers(props.importData.groupMembers, groupKey).length;
-    return count === 1 ? Locale.label("preview.member", "1 member") : Locale.label("preview.members", "{count} members", { count });
-  }, [props.importData.groupMembers]);
+  const getPeopleTable = useMemo(() => (
+    <TableContainer sx={{ bgcolor: "background.paper" }}>
+      <Table>
+        <TableHead>
+          <TableRow>
+            <TableCell>{Locale.label("columns.photo", "Photo")}</TableCell>
+            <TableCell>{Locale.label("columns.firstName", "First Name")}</TableCell>
+            <TableCell>{Locale.label("columns.lastName", "Last Name")}</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>{peopleTableRows}</TableBody>
+      </Table>
+      <MoreRows total={props.importData.people.length} />
+    </TableContainer>
+  ), [peopleTableRows, props.importData.people.length]);
 
   const getGroupsTable = useMemo(() => {
     if (props.importData.groups.length === 0) {
@@ -101,51 +97,27 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       );
     }
 
-    const rows = [];
+    const { campuses, services, serviceTimes, groupServiceTimes } = props.importData;
+    const memberCounts = countBy(props.importData.groupMembers, m => m.groupKey);
+    const memberText = (count = 0) => count === 1 ? Locale.label("preview.member", "1 member") : Locale.label("preview.members", "{count} members", { count });
+    const timesByGroup = new Map<string, string[]>();
+    groupServiceTimes.forEach(t => timesByGroup.set(t.groupKey, [...(timesByGroup.get(t.groupKey) || []), t.serviceTimeKey]));
 
-    for (const campus of props.importData.campuses) {
-      const filteredServices = ImportHelper.getServices(props.importData.services, campus.importKey);
-
-      for (const service of filteredServices) {
-        const filteredTimes = ImportHelper.getServiceTimes(props.importData.serviceTimes, service.importKey);
-
-        for (const time of filteredTimes) {
-          const filteredGroupServiceTimes = ImportHelper.getGroupServiceTimes(props.importData.groupServiceTimes, time.importKey);
-
-          for (const gst of filteredGroupServiceTimes) {
-            const group = props.importData.groups.find(g => g.id === gst.groupId);
-            if (group) {
-              rows.push(
-                <TableRow key={`${campus.importKey}-${service.importKey}-${time.importKey}-${group.importKey}`}>
-                  <TableCell>{campus.name}</TableCell>
-                  <TableCell>{service.name}</TableCell>
-                  <TableCell>{time.name}</TableCell>
-                  <TableCell>{group.categoryName}</TableCell>
-                  <TableCell>{group.name}</TableCell>
-                  <TableCell>{getMemberCount(group.importKey)}</TableCell>
-                </TableRow>
-              );
-            }
-          }
-        }
-      }
-    }
-
-    for (const group of props.importData.groups) {
-      const groupServiceTimes = ImportHelper.getGroupServiceTimesByGroupKey(props.importData.groupServiceTimes, group.importKey);
-      if (groupServiceTimes.length === 0) {
-        rows.push(
-          <TableRow key={`standalone-${group.importKey}`}>
-            <TableCell></TableCell>
-            <TableCell></TableCell>
-            <TableCell></TableCell>
-            <TableCell>{group.categoryName}</TableCell>
-            <TableCell>{group.name}</TableCell>
-            <TableCell>{getMemberCount(group.importKey)}</TableCell>
-          </TableRow>
-        );
-      }
-    }
+    const rows = props.importData.groups.slice(0, MAX_ROWS).flatMap(group => (timesByGroup.get(group.importKey) || [""]).map(timeKey => {
+      const time = serviceTimes.find(t => t.importKey === timeKey);
+      const service = time && services.find(s => s.importKey === time.serviceKey);
+      const campus = service && campuses.find(c => c.importKey === service.campusKey);
+      return (
+        <TableRow key={`${group.importKey}-${timeKey}`}>
+          <TableCell>{campus?.name}</TableCell>
+          <TableCell>{service?.name}</TableCell>
+          <TableCell>{time?.name}</TableCell>
+          <TableCell>{group.categoryName}</TableCell>
+          <TableCell>{group.name}</TableCell>
+          <TableCell>{memberText(memberCounts.get(group.importKey))}</TableCell>
+        </TableRow>
+      );
+    }));
 
     return (
       <TableContainer sx={{ bgcolor: "background.paper" }}>
@@ -162,9 +134,10 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
           </TableHead>
           <TableBody>{rows}</TableBody>
         </Table>
+        <MoreRows total={props.importData.groups.length} />
       </TableContainer>
     );
-  }, [props.importData.groups, props.importData.campuses, props.importData.services, props.importData.serviceTimes, props.importData.groupServiceTimes, getMemberCount]);
+  }, [props.importData.groups, props.importData.campuses, props.importData.services, props.importData.serviceTimes, props.importData.groupServiceTimes, props.importData.groupMembers]);
 
   const getAttendanceTable = useMemo(() => {
     if (props.importData.sessions.length === 0) {
@@ -175,15 +148,15 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       );
     }
 
+    const visitCounts = countBy(props.importData.visitSessions, v => v.sessionKey);
     const rows = props.importData.sessions.slice(0, MAX_ROWS).map((session, index) => {
       const group: ImportGroupInterface = ImportHelper.getByImportKey(props.importData.groups, session.groupKey);
-      const vs = ImportHelper.getVisitSessions(props.importData.visitSessions, session.importKey);
 
       return (
         <TableRow key={`session-${session.importKey || index}`}>
-          <TableCell>{DateHelper.prettyDate(new Date(session.sessionDate))}</TableCell>
+          <TableCell>{prettyDay(session.sessionDate)}</TableCell>
           <TableCell>{group?.name}</TableCell>
-          <TableCell>{vs.length}</TableCell>
+          <TableCell>{visitCounts.get(session.importKey) || 0}</TableCell>
         </TableRow>
       );
     });
@@ -217,12 +190,12 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     const rows = props.importData.donations.slice(0, MAX_ROWS).map((donation, index) => {
       const batch: ImportDonationBatchInterface = ImportHelper.getByImportKey(props.importData.batches, donation.batchKey);
       const fund: ImportFundInterface = ImportHelper.getByImportKey(props.importData.funds, donation.fundKey);
-      const person: ImportPersonInterface = ImportHelper.getByImportKey(props.importData.people, donation.personId);
+      const person: ImportPersonInterface = ImportHelper.getByImportKey(props.importData.people, donation.personKey);
       const personName = person ? `${person.name.first} ${person.name.last}` : "";
 
       return (
         <TableRow key={`donation-${donation.importKey || index}`}>
-          <TableCell>{DateHelper.prettyDate(new Date(donation.donationDate))}</TableCell>
+          <TableCell>{prettyDay(donation.donationDate)}</TableCell>
           <TableCell>{batch?.name}</TableCell>
           <TableCell>{personName}</TableCell>
           <TableCell>{fund?.name}</TableCell>
@@ -286,13 +259,13 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
     const people = props.importData.people;
 
     const missingEmail = people.filter(p => !p.contactInfo?.email).length;
-    if (missingEmail > 0) warnings.push(Locale.label("preview.missingEmail", "{count} people missing email", { count: missingEmail }));
+    if (missingEmail > 0) warnings.push(Locale.label("preview.missingEmail", "Missing email: {count}", { count: missingEmail }));
 
     const missingPhone = people.filter(p => !p.contactInfo?.mobilePhone && !p.contactInfo?.homePhone).length;
-    if (missingPhone > 0) warnings.push(Locale.label("preview.missingPhone", "{count} people missing phone number", { count: missingPhone }));
+    if (missingPhone > 0) warnings.push(Locale.label("preview.missingPhone", "Missing phone number: {count}", { count: missingPhone }));
 
     const missingFirst = people.filter(p => !p.name?.first).length;
-    if (missingFirst > 0) warnings.push(Locale.label("preview.missingFirst", "{count} people missing first name", { count: missingFirst }));
+    if (missingFirst > 0) warnings.push(Locale.label("preview.missingFirst", "Missing first name: {count}", { count: missingFirst }));
 
     const nameMap = new Map<string, number>();
     people.forEach(p => {
@@ -300,11 +273,11 @@ export const ImportPreview: React.FC<Props> = React.memo((props) => {
       if (key) nameMap.set(key, (nameMap.get(key) || 0) + 1);
     });
     const dupeCount = Array.from(nameMap.values()).filter(c => c > 1).reduce((sum, c) => sum + c, 0);
-    if (dupeCount > 0) warnings.push(Locale.label("preview.duplicates", "{count} potential duplicate people (same first + last name)", { count: dupeCount }));
+    if (dupeCount > 0) warnings.push(Locale.label("preview.duplicates", "Same first and last name as someone else: {count}", { count: dupeCount }));
 
     const personKeys = new Set(people.map(p => p.importKey));
     const orphanMembers = props.importData.groupMembers.filter(gm => !personKeys.has(gm.personKey)).length;
-    if (orphanMembers > 0) warnings.push(Locale.label("preview.orphanMembers", "{count} group members with no matching person", { count: orphanMembers }));
+    if (orphanMembers > 0) warnings.push(Locale.label("preview.orphanMembers", "Group members with no matching person: {count}", { count: orphanMembers }));
 
     return warnings;
   }, [props.importData.people, props.importData.groupMembers]);

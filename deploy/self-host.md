@@ -15,9 +15,20 @@ VITE_B1_ROOT=https://portal.example.org \
 yarn build
 ```
 
-The API base excludes module names. A value such as `/api` also works if your reverse proxy strips the prefix and forwards that path to ChurchApps. Use HTTPS except on loopback. Never put credentials in these settings. A defined but invalid base fails startup. Omitting the variable entirely uses the original hosted environment. Self-hosted builds disable analytics, Google font links and source maps. The optional content root defaults to `/files` and the B1 link defaults to the current origin. Route files to your own storage for photo access. Rebuild after changing settings.
+The API base excludes module names. A value such as `/api` also works if your reverse proxy strips the prefix and forwards that path to ChurchApps. Use HTTPS except on loopback. Never put credentials in these settings. A defined but invalid base fails startup. Omitting the variable entirely uses the original hosted environment. Self-hosted builds disable analytics, Google font links and source maps. The optional content root defaults to `/content` under the API base, which is where a server that keeps files on disk serves them. Set it when files have their own address, as in the example. The B1 link defaults to the current origin. Rebuild after changing settings.
 
 Publish only `build/`, including the local language files under `apphelper/`. Existing static hosts must rewrite app routes such as `/login` to `/index.html`. For a separate API origin allow the exact transfer origin in API CORS, including Authorization, Content-Type, X-Batch-Id and the required methods. Use a separate hostname from other applications to isolate browser storage.
+
+## Move a church between servers
+
+Sign in to one B1, load the church, then choose **B1 Database** again as the destination and sign in to the other. Each side can be hosted B1, the server this copy was built for, or any API address. Either of these works:
+
+- On your own copy, choose **Hosted B1** or **Another server** wherever you pick a church.
+- On the hosted app, choose **My own server** and enter your API address, such as `https://church.example.org/api`. Your API must be on HTTPS and allow the hosted app's origin in CORS.
+
+The app checks `/health` at the address before it asks for a password. People, giving and pictures pass through the browser, so keep the tab open. To move without both servers online, use a [B1 Backup](backup-format.md) file.
+
+Person photos are copied, and the pictures of groups, forms and pickup contacts are uploaded to the new church's gallery. The importing account needs permission to edit content for those uploads. Google and Microsoft sign-in are offered only for the server a copy was built for.
 
 ## Serve the build
 

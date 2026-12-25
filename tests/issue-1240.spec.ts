@@ -133,6 +133,7 @@ test("a B1 backup round-trips every field staff can enter", async ({ page, reque
   // Export the whole church.
   await gotoTool(page);
   await choose(page, "B1 Database");
+  await page.getByRole("button", { name: "Load this church’s data" }).click();
   await page.getByRole("button", { name: "Continue to Destination" }).click({ timeout: 60000 });
   await choose(page, "B1 Backup");
   const [download] = await Promise.all([

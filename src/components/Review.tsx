@@ -26,8 +26,10 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
   const duplicateKeys = useMemo(() => new Set(duplicates.map(row => row.person.importKey)), [duplicates]);
   const longNotes = useMemo(() => data.people.filter(p => String(p.nametagNotes || "").length > NAMETAG_NOTES_LENGTH), [data.people]);
   const [onlyMatches, setOnlyMatches] = useState(false);
-  const [page, setPage] = useState(0);
   const rows = data.people.filter(p => (!onlyMatches || duplicateKeys.has(p.importKey)) && [display(p), p.contactInfo?.email, p.importKey].join(" ").toLowerCase().includes(search.toLowerCase()));
+  const [wantedPage, setPage] = useState(0);
+  // Excluding the last person on a page removes the page.
+  const page = Math.max(0, Math.min(wantedPage, Math.ceil(rows.length / 8) - 1));
   const ids = new Set(data.people.map(p => p.importKey));
   const missing = [...new Set(data.donations.filter(d => d.personKey && !ids.has(d.personKey)).map(d => d.personKey))];
   function apply(next: Data) {
@@ -70,8 +72,8 @@ export function Review({ data, change, source }: { data: Data, change: (d: Data)
       </Box>)}
     </Stack>
     <Alert severity={issues.length || duplicates.length || data.notices?.length ? "warning" : "success"}>
-      {issues.length ? Locale.label("review.issues", "{count} checks need attention", { count: issues.length }) : Locale.label("review.noIssues", "No blocking issues detected in the parsed records.")}
-      {!!duplicates.length && " " + Locale.label("review.duplicates", "{count} people have possible matches in this source.", { count: duplicates.length })}
+      {issues.length ? Locale.label("review.issues", "Checks that need attention: {count}", { count: issues.length }) : Locale.label("review.noIssues", "No blocking issues detected in the parsed records.")}
+      {!!duplicates.length && " " + Locale.label("review.duplicates", "Possible matches in this source: {count}.", { count: duplicates.length })}
       {[...issues, ...(data.notices || [])].slice(0, 12).map((issue, i) => <div key={i}>{issue}</div>)}
     </Alert>
     <Omissions items={data.omissions} fromB1={source === DataSourceType.B1_DB} />

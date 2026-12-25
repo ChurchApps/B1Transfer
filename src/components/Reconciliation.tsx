@@ -51,10 +51,10 @@ export function Reconciliation({ snapshot, batchId }: { snapshot: Snapshot, batc
         <Typography variant="body2" sx={{ my: 1 }}>
           {Locale.label("verify.subtitle", "Compare the selected rows with changes since the destination preview. Updates, generated records and other users’ changes can affect totals. Matching counts alone cannot verify individual records.")}
         </Typography>
-        <Button disabled={busy} onClick={compare}>{busy ? Locale.label("verify.checking", "Checking…") : Locale.label("verify.check", "Check database counts")}</Button>
-        {error && <Alert severity="warning">{Locale.label("verify.failed", "Could not read the current counts. Retry this check without repeating the import.")}</Alert>}
+        <Button variant="outlined" disabled={busy} onClick={compare}>{busy ? Locale.label("verify.checking", "Checking…") : Locale.label("verify.check", "Check database counts")}</Button>
+        {error && <Alert severity="warning" sx={{ mt: 2 }}>{Locale.label("verify.failed", "Could not read the current counts. Retry this check without repeating the import.")}</Alert>}
         {report && <>
-          <Alert severity={discrepancy ? "warning" : "success"}>
+          <Alert severity={discrepancy ? "warning" : "success"} sx={{ my: 2 }}>
             {discrepancy ? Locale.label("verify.differences", "Review differences before making any further changes.") : Locale.label("verify.agree", "Counts, checked relationships and giving totals agree. Review other fields separately.")}
           </Alert>
           {(!!report.financial.rows.length || !!report.financial.issues.length) && <details><summary>{Locale.label("verify.giving", "Giving by currency, year, donor, fund, batch and status")}</summary>
@@ -63,7 +63,7 @@ export function Reconciliation({ snapshot, batchId }: { snapshot: Snapshot, batc
               <TableBody>{report.financial.rows.map(row => <TableRow key={row.category}>{Object.values(row).map((v, i) => <TableCell key={i}>{typeof v === "number" ? (v / 100).toFixed(2) : totalName(v)}</TableCell>)}</TableRow>)}</TableBody>
             </Table></TableContainer>
           </details>}
-          {!!report.records.length && <Alert severity="warning">{Locale.label("verify.records", "{count} records need review. {list}", { count: report.records.length, list: report.records.slice(0, 8).join(". ") })}</Alert>}
+          {!!report.records.length && <Alert severity="warning">{Locale.label("verify.records", "Records to review: {count}. {list}", { count: report.records.length, list: report.records.slice(0, 8).join(". ") })}</Alert>}
           <TableContainer>
             <Table size="small" aria-label={Locale.label("verify.table", "Database reconciliation")}>
               <TableHead><TableRow>{[Locale.label("columns.category", "Category"), Locale.label("columns.before", "Before"), Locale.label("columns.selected", "Selected"), Locale.label("columns.current", "Current"), Locale.label("columns.change", "Change"), Locale.label("columns.difference", "Difference")].map(title => <TableCell key={title}>{title}</TableCell>)}</TableRow></TableHead>

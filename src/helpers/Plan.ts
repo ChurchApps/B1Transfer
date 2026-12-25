@@ -7,10 +7,10 @@ import { Locale } from "./Locale";
 export const formatNotes = (format: string) => ({
   [Format.B1_DB]: Locale.label("formatNotes.b1Database", "People, households, groups, attendance, gifts, notes, forms, custom fields and lists. Undo covers tracked creates only."),
   [Format.B1_SQLITE]: Locale.label("formatNotes.b1Backup", "One file with people, photos, notes, groups, attendance, giving, campaigns, pledges, recurring gift records, forms, custom fields and lists. It is not encrypted, so store it as carefully as your giving records. Logins, saved payment methods, settings, messages, plans, website content, and archived groups and forms are not included."),
-  [Format.PLANNING_CENTER_ZIP]: Locale.label("formatNotes.peopleZip", "People and household columns only. No photos, groups, attendance, giving or forms."),
-  [Format.BREEZE_ZIP]: Locale.label("formatNotes.breeze", "People, photos, events and giving. No group memberships, attendance or forms."),
-  [Format.TITHELY_CSV]: Locale.label("formatNotes.tithely", "People, group and giving CSV files. No photos, attendance or forms."),
-  [Format.CCB_CSV]: Locale.label("formatNotes.ccb", "People and giving CSV files. No photos, groups, attendance or forms.")
+  [Format.PLANNING_CENTER_ZIP]: Locale.label("formatNotes.peopleZip", "People, households and photos. No groups, attendance, giving or forms."),
+  [Format.BREEZE_ZIP]: Locale.label("formatNotes.breeze", "People, photos, tags with their members, and giving. No attendance or forms."),
+  [Format.TITHELY_CSV]: Locale.label("formatNotes.tithely", "People, group and giving CSV files, and photos. No attendance or forms."),
+  [Format.CCB_CSV]: Locale.label("formatNotes.ccb", "People and giving CSV files, and photos. No groups, attendance or forms.")
 } as Record<string, string>)[format];
 export function supported(format: string, key: string) {
   if (!format || format === Format.B1_DB || format === Format.B1_SQLITE || key === "people") return true;
@@ -70,7 +70,7 @@ export function fillBlanks(current: Person, incoming: Person): Person {
   return result;
 }
 
-export type Decision = { action: "link" | "merge", existing: Person } | { action: "skip" };
+type Decision = { action: "link" | "merge", existing: Person } | { action: "skip" };
 export type Decisions = Map<string, Decision>;
 
 // Keep only related rows when a person is excluded. Anonymous gifts are kept for an unfiltered transfer.
@@ -114,7 +114,7 @@ export function subset(data: Data, keep: Set<string>, campus?: string): Data {
 }
 
 // An incoming family whose linked people already belong to several B1 households.
-export interface SplitFamily { key: string, name: string, options: { householdId: string, people: string[] }[] }
+interface SplitFamily { key: string, name: string, options: { householdId: string, people: string[] }[] }
 
 // Where each incoming family with linked people belongs: new relatives and pickup contacts follow the linked person.
 function joinHouseholds(data: Data, linked: Map<string, Person>, choices: Map<string, string>) {

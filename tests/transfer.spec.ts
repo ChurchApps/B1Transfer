@@ -28,6 +28,7 @@ async function gotoTool(page: Page) {
 
 async function selectSource(page: Page, optionName: string | RegExp) {
   await page.getByText(optionName, { exact: typeof optionName === "string" }).first().click();
+  if (optionName === "B1 Database") await page.getByRole("button", { name: "Load this church’s data" }).click();
 }
 
 async function selectDestination(page: Page, optionName: string | RegExp) {
@@ -45,7 +46,7 @@ test.describe("B1Transfer data transfer", () => {
 
     await expect(page.getByRole("tab", { name: "People" })).toBeVisible();
     await page.getByRole("tab", { name: "Forms" }).click();
-    await expect(page.getByText("Visitor Information Card")).toBeVisible();
+    await expect(page.getByText("Visitor Information Card").first()).toBeVisible();
   });
 
   test("exports the B1 database to one backup file with every category intact", async ({ page, request }) => {

@@ -44,7 +44,7 @@ export function MatchReview({ incoming, existing, choices, change }: {
   const strong = matches.filter(({ matches }) => matches.length === 1 && !matches[0].conflict && matches[0].reasons.includes("name") && matches[0].reasons.some(r => ["email", "mobile"].includes(r)));
   if (!matches.length) return null;
   return <Box sx={{ my: 2 }}>
-    <Alert severity="warning">{Locale.label("matches.found", "{count} possible matches. By default each incoming person creates a separate record. Check shared family contacts and birthdays before linking.", { count: matches.length })}</Alert>
+    <Alert severity="warning">{Locale.label("matches.found", "Possible matches: {count}. By default each incoming person creates a separate record. Check shared family contacts and birthdays before linking.", { count: matches.length })}</Alert>
     <details>
       <summary>{Locale.label("matches.review", "Review possible duplicates")}</summary>
       <Typography sx={{ my: 1 }}>{Locale.label("matches.help", "Link keeps the B1 profile and household, and new relatives and pickup contacts join that household. Merge also fills missing phone, email and birthday fields. Both omit incoming custom field values for that person. Skip excludes their related records, including gifts. Undo checks that merged fields have not changed before restoring them.")}</Typography>

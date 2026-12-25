@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { localServices } from "../src/helpers/SelfHost";
-import { comparePeople, reconcile } from "../src/helpers/MigrationReview";
+import { candidates } from "../src/helpers/Plan";
+import { reconcile } from "../src/helpers/MigrationReview";
 import { detectSource } from "../src/helpers/DetectSource";
 import { DataSourceType as Source } from "../src/types";
 import JSZip from "jszip";
@@ -28,7 +29,8 @@ test("recognizes synthetic source formats without guessing mixed archives", asyn
 
 test("review ignores blanks and counts each possible match once", () => {
   const people = [{ importKey: "1", contactInfo: { email: "Test@example.org", mobilePhone: "(555) 222-3333" } }, { importKey: "2" }];
-  expect(comparePeople(people, [{ importKey: "3", contactInfo: { email: " test@example.org ", mobilePhone: "5552223333" } }])).toEqual([{ number: 1, name: "Unnamed person", reason: "email and mobile" }]);
+  const matches = candidates(people, [{ importKey: "3", contactInfo: { email: " test@example.org ", mobilePhone: "5552223333" } }]);
+  expect(matches.map(m => [m.person.importKey, m.matches.map(o => o.reasons)])).toEqual([["1", [["email", "mobile"]]]]);
   expect(reconcile({ started: "", before: { people: 1 }, selected: { people: 2 } }, { people: 2 })[0].difference).toBe(-1);
 });
 
@@ -73,7 +75,7 @@ test("Planning Center families stay distinct through pause, reconciliation and u
   expect(saves[0][0]).not.toBe(saves[0][1]);
   await page.getByRole("button", { name: "Check database counts" }).click();
   const table = page.getByRole("table", { name: "Database reconciliation" });
-  await expect(table.getByRole("row").filter({ hasText: /^people/ }).getByRole("cell").nth(4)).toHaveText("3");
+  await expect(table.getByRole("row").filter({ hasText: /^People/ }).getByRole("cell").nth(4)).toHaveText("3");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download count report" }).click();
   expect((await download).suggestedFilename()).toBe("b1-transfer-counts.json");

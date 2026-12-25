@@ -1,4 +1,4 @@
-import { ApiHelper, Permissions, UserHelper } from "@churchapps/apphelper";
+import { ApiHelper, CommonEnvironmentHelper, Permissions, UserHelper } from "@churchapps/apphelper";
 import type { ApiListType, HouseholdInterface } from "@churchapps/helpers";
 import { PersonHelper } from "../PersonHelper";
 
@@ -24,8 +24,19 @@ type ListRow = Omit<ImportListInterface, "importKey">;
 
 // Each request made here is a collection read. An empty collection is valid,
 // but a missing or malformed result would silently omit data from the backup.
+// Loading a church takes hundreds of reads, so one dropped connection is tried again instead of starting over.
+const readApi = async (path: string, api: ApiListType) => {
+  for (let attempt = 1; ; attempt++) {
+    try { return await ApiHelper.get(path, api); } catch (e) {
+      // The browser reports a lost connection as a TypeError. An answer from B1, even a refusal, is final.
+      if (!(e instanceof TypeError) || attempt === 3) throw e;
+      await new Promise(resolve => { setTimeout(resolve, 500 * attempt); });
+    }
+  }
+};
+
 const getRows = async <T>(path: string, api: ApiListType): Promise<T[]> => {
-  const rows = await ApiHelper.get(path, api);
+  const rows = await readApi(path, api);
   if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
     throw new Error(Locale.label("errors.invalidList", "Invalid response from {source}. Expected a list of records.", { source: api + " " + path }));
   }
@@ -130,6 +141,7 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
       g.importKey = g.id;
       g.campusKey = g.campusId;
     });
+    groupServiceTimes.forEach(t => { t.groupKey = t.groupId; t.serviceTimeKey = t.serviceTimeId; });
   };
 
   const getForms = async () => {
@@ -221,6 +233,7 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
 
   const getGroupMembers = async () => {
     groupMembers = await getRows("/groupmembers", "MembershipApi");
+    groupMembers.forEach(m => { m.groupKey = m.groupId; m.personKey = m.personId; });
   };
 
   const getDonations = async () => {
@@ -279,7 +292,7 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     let cursor = "";
     do {
       const path = `/conversations/notes/feed?section=people&limit=${NOTES_PER_PAGE}` + (cursor ? "&before=" + encodeURIComponent(cursor) : "");
-      const page: { notes?: NoteRow[], cursor?: string } = await ApiHelper.get(path, "MessagingApi");
+      const page: { notes?: NoteRow[], cursor?: string } = await readApi(path, "MessagingApi");
       if (!Array.isArray(page?.notes)) throw new Error(Locale.label("errors.invalidResponse", "Invalid response from {source}", { source: "MessagingApi " + path }));
       page.notes.forEach(n => notes.push({
         importKey: n.messageId,
@@ -316,8 +329,9 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     promises.push(getRows<ImportVisitInterface>("/visits", "AttendanceApi").then(data => visits = data));
     promises.push(getRows<ImportVisitSessionInterface>("/visitsessions", "AttendanceApi").then(data => visitSessions = data));
     await Promise.all(promises);
-    visits.forEach(v => { v.importKey = v.id; });
-    sessions.forEach(s => { s.importKey = s.id; });
+    visits.forEach(v => { v.importKey = v.id; v.personKey = v.personId; v.serviceKey = v.serviceId; v.groupKey = v.groupId; });
+    sessions.forEach(s => { s.importKey = s.id; s.groupKey = s.groupId; s.serviceTimeKey = s.serviceTimeId; });
+    visitSessions.forEach(v => { v.visitKey = v.visitId; v.sessionKey = v.sessionId; });
   };
 
   // A failed required read must surface in the UI instead of producing a partial backup.
@@ -369,7 +383,8 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     recurringGifts,
     recurringGiftFunds,
     notes,
-    omissions
+    omissions,
+    storage: { contentRoot: CommonEnvironmentHelper.ContentRoot, churchId: UserHelper.currentUserChurch?.church?.id }
   };
 };
 

@@ -20,8 +20,8 @@ export const runStep = async (
     if (!skipComplete) updateProgress(keyName, "complete");
   } catch (e) {
     console.error(`Transfer step failed: ${keyName}`, e);
-    if (e instanceof Error && e.message.includes("Unauthorized")) alert(Locale.label("errors.logIn", "Please log in to access B1 data"));
     updateProgress(keyName, "error");
+    if (e instanceof Error && e.message.includes("Unauthorized")) throw new Error(Locale.label("errors.logIn", "Please log in to access B1 data."));
     throw e;
   }
 };

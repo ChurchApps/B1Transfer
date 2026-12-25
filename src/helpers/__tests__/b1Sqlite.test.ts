@@ -5,7 +5,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { DAMAGED, NOT_A_BACKUP, TOO_NEW } from "../Backup/BackupFile";
 import { ALL_TABLES, FORMAT_VERSION, TABLES } from "../Backup/schema";
 import { buildB1Sqlite } from "../ExportHelpers/ExportB1SqliteHelper";
-import readB1Sqlite from "../ImportHelpers/ImportB1SqliteHelper";
+import readB1Sqlite, { asRestored } from "../ImportHelpers/ImportB1SqliteHelper";
 import { countRows } from "../MigrationReview";
 import { giving } from "../Giving";
 import { preflight } from "../Plan";
@@ -55,6 +55,55 @@ test("a backup of a backup is the same, including the photo", async () => {
   const second = await readB1Sqlite(await build(first));
   const text = (data: ImportDataInterface) => plain({ ...data, people: data.people.map(p => ({ ...p, photo: !!p.photo })), donations: data.donations.map(d => ({ ...d, person: undefined as unknown })) });
   assert.deepEqual(text(second), text(first));
+});
+
+const bytesAt = async (url: string) => Buffer.from(await (await fetch(url)).arrayBuffer()).toString("base64");
+
+test("pictures the church's server keeps go into the file, and links to other sites stay links", async () => {
+  const data = sampleChurch();
+  const root = "https://files.example";
+  const fetched: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    if (!url.startsWith("https:")) return realFetch(url);
+    fetched.push(url);
+    return new Response(Buffer.from(SAMPLE_PHOTO.split(",")[1], "base64"));
+  }) as typeof fetch;
+  try {
+    data.storage = { contentRoot: root, churchId: "church1" };
+    data.groups[0].photoUrl = root + "/a.png";
+    data.groups[1].photoUrl = "https://elsewhere.example/b.png";
+    data.householdPickupPeople[0].photoUrl = "https://cdn.example/church1/gallery/c.png";
+    const result = await readB1Sqlite(await build(data));
+    assert.deepEqual(fetched.sort(), ["https://cdn.example/church1/gallery/c.png", root + "/a.png"]);
+    assert.equal(result.groups[1].photoUrl, "https://elsewhere.example/b.png");
+    for (const row of [result.groups[0], result.householdPickupPeople[0]]) assert.equal("data:image/png;base64," + await bytesAt(row.photoUrl), SAMPLE_PHOTO);
+    // Saving the restored church again keeps the pictures and never stores this browser's own links.
+    const again = await readB1Sqlite(await build(result));
+    assert.equal("data:image/png;base64," + await bytesAt(again.groups[0].photoUrl), SAMPLE_PHOTO);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("a version 1 backup, which had no pictures table, still loads", async () => {
+  const sqlite3 = await sqlite3InitModule();
+  const bytes = new Uint8Array(await (await build()).arrayBuffer());
+  const db = new sqlite3.oo1.DB(":memory:");
+  const pointer = sqlite3.wasm.allocFromTypedArray(bytes);
+  sqlite3.capi.sqlite3_deserialize(db.pointer, "main", pointer, bytes.length, bytes.length, sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_RESIZEABLE);
+  db.exec("DROP TABLE images; UPDATE meta SET value = json_remove(value, '$.images') WHERE key = 'counts'; PRAGMA user_version = 1; VACUUM");
+  const old = sqlite3.capi.sqlite3_js_db_export(db);
+  db.close();
+  assert.deepEqual(countRows(await readB1Sqlite(new Blob([new Uint8Array(old)]))), countRows(sampleChurch()));
+});
+
+test("a church read straight from one server is ready to write to another", () => {
+  const live = sampleChurch();
+  live.storage = { contentRoot: "https://files.example" };
+  const data = asRestored(live);
+  assert.deepEqual(countRows(data), countRows(live));
+  assert.deepEqual(preflight(data), []);
+  assert.deepEqual(data.storage, live.storage);
+  assert.equal(data.people[0].photo, live.people[0].photo);
 });
 
 test("what the exporter could not read travels with the backup", async () => {

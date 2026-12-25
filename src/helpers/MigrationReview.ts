@@ -38,24 +38,6 @@ export function reviewLinks(data: Data) {
   return warnings;
 }
 
-const normalize = (value: unknown) => String(value ?? "").trim().toLowerCase();
-export function comparePeople(incoming: Data["people"], existing: Data["people"]) {
-  const emails = new Set<string>();
-  const phones = new Set<string>();
-  const phone = (p: Data["people"][number]) => normalize(p.contactInfo?.mobilePhone).replace(/\D/g, "");
-  for (const person of existing) {
-    const email = normalize(person.contactInfo?.email);
-    if (email) emails.add(email);
-    if (phone(person).length >= 7) phones.add(phone(person));
-  }
-  return incoming.flatMap((person, i) => {
-    const reasons: string[] = [];
-    if (emails.has(normalize(person.contactInfo?.email))) reasons.push("email");
-    if (phones.has(phone(person))) reasons.push("mobile");
-    return reasons.length ? [{ number: i + 1, name: person.name?.display || [person.name?.first, person.name?.last].join(" ").trim() || "Unnamed person", reason: reasons.join(" and ") }] : [];
-  });
-}
-
 export const countRows = (data: Data): Record<string, number> => Object.fromEntries(
   Object.entries(data).filter(([key, rows]) => key !== "notices" && key !== "ignoredColumns" && key !== "omissions" && Array.isArray(rows)).map(([key, rows]) => [key, rows.length])
 );

@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
-import readPeopleZip from "../ImportHelpers/ImportPlanningCenterZipHelper";
+import readPlatform from "../ImportHelpers/ImportPlatformHelper";
+import { DataSourceType } from "../../types";
 import readCustomCsv from "../ImportHelpers/ImportCustomCsvHelper";
 import { ImportHelper } from "../ImportHelper";
 import { countRows } from "../MigrationReview";
 
+const readPeopleZip = (file: File) => readPlatform(file, DataSourceType.PLANNING_CENTER_ZIP);
 const read = async (csv: string) => {
   const zip = new JSZip();
   zip.file("people.csv", csv);

@@ -42,7 +42,7 @@ test("CCB people and gifts rehearse locally, and unsupported categories cannot r
   const zip = new JSZip();
   zip.file("people.csv", "Individual ID,First Name,Last Name\n1,Nina,Example");
   zip.file("giving.csv", "Individual ID,Transaction Date,Amount,Fund\n1,2025-01-03,45.29,General");
-  await page.getByText("CCB / Pushpay CSV", { exact: true }).click();
+  await page.getByText("CCB / Pushpay", { exact: true }).click();
   await page.locator('input[type=file]').setInputFiles({ name: "sample.zip", mimeType: "application/zip", buffer: await zip.generateAsync({ type: "nodebuffer" }) });
   await expect(page.getByText(/Giving summary/)).toContainText("45.29");
   await page.getByRole("button", { name: "Test B1 backup" }).click();

@@ -99,6 +99,7 @@ test("everything in one church, including notes, pledges and photos, arrives in 
 
   await signIn(page, GRACE);
   await choose(page, "B1 Database");
+  await page.getByRole("button", { name: "Load this church’s data" }).click();
   await next(page);
   await expect(page.getByText("B1 Export Zip")).toHaveCount(0);
   await choose(page, "B1 Backup");
@@ -145,8 +146,7 @@ test("everything in one church, including notes, pledges and photos, arrives in 
   const profile = (p: any) => JSON.stringify([filled({ ...p.name, display: "" }), filled(p.contactInfo), String(p.birthDate).slice(0, 10), p.gender, p.maritalStatus, p.membershipStatus, p.householdRole || "Other"]);
   expect(after.people.filter(p => !empty.people.some(e => e.id === p.id)).map(profile).sort()).toEqual(before.people.map(profile).sort());
   const copy = after.people.find(p => profile(p) === profile(person));
-  const contentRoot = API + "/content";
-  const photo = await request.get(contentRoot + copy.photo).then(r => r.ok() ? r : request.get(API + "/files" + copy.photo));
+  const photo = await request.get(API + "/content" + copy.photo);
   expect(photo.ok(), copy.photo).toBeTruthy();
   expect((await photo.body()).equals(Buffer.from(PNG.split(",")[1], "base64"))).toBeTruthy();
 
@@ -165,7 +165,7 @@ test("everything in one church, including notes, pledges and photos, arrives in 
   const long = notes.find((n: any) => n.content.includes("Long note"));
   expect(long.content).toMatch(/^\[Written by Demo User on \d{4}-\d\d-\d\d\]\nLong note/);
   expect(long.content.endsWith(LONG_NOTE)).toBeTruthy();
-  expect(after.notes.find(n => n.contentType === "personConfidential")).toMatchObject({ contentId: copy.id });
+  expect(after.notes.find(n => n.content.includes("Private matter"))).toMatchObject({ contentId: copy.id, contentType: "personConfidential" });
 });
 
 test("a zip from the last B1 zip export still restores into an empty church", async ({ page, request }) => {
@@ -183,7 +183,7 @@ test("damaged, newer and unrelated files are refused with a plain reason", async
   await signIn(page, GRACE);
   const bytes = fs.readFileSync(BACKUP_PATH);
   const newer = Buffer.from(bytes);
-  newer.writeUInt32BE(2, 60);
+  newer.writeUInt32BE(newer.readUInt32BE(60) + 1, 60);
   const broken = Buffer.from(bytes);
   broken.fill(0xa5, broken.readUInt16BE(16), broken.readUInt16BE(16) + 200);
   for (const [buffer, message] of [[bytes.subarray(0, bytes.length / 2), "damaged or incomplete"], [broken, "damaged or incomplete"], [newer, "made by a newer version"], [Buffer.from("name,email\n"), "not a B1 backup file"]] as [Buffer, string][]) {
@@ -196,6 +196,7 @@ test("damaged, newer and unrelated files are refused with a plain reason", async
 test("someone with limited access is told what their backup leaves out", async ({ page }) => {
   await signIn(page, GRACE, "counter@b1.church");
   await choose(page, "B1 Database");
+  await page.getByRole("button", { name: "Load this church’s data" }).click();
   await expect(page.getByTestId("omissions")).toContainText("Confidential notes about people", { timeout: 60000 });
   await next(page);
   await choose(page, "B1 Backup");
