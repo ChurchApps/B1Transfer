@@ -277,7 +277,10 @@ const loadGifts = (tables: Table[], platform: Platform, data: ImportDataInterfac
     return key;
   };
 
+  const lacks = (table: Table, ...names: string[][]) => table.rows.length > 0 && !names.flat().some(name => table.columns.includes(name));
   for (const table of tables) {
+    if (lacks(table, GIFT.fund)) data.notices.push(Locale.label("notices.noFund", "No fund column was found in the giving file, so its gifts go to the General fund."));
+    if (lacks(table, GIFT.person, GIFT.payer, GIFT.first, GIFT.last, GIFT.full, GIFT.email)) data.notices.push(Locale.label("notices.noDonor", "No donor column was found in the giving file, so its gifts are anonymous."));
     table.rows.forEach((row, i) => {
       const dateText = pick(row, GIFT.date);
       if (!dateText && Object.values(row).some(cell => /^(grand )?totals?:?$/i.test(cell))) return;
@@ -285,6 +288,8 @@ const loadGifts = (tables: Table[], platform: Platform, data: ImportDataInterfac
       const { amount: text, currency } = money(pick(row, GIFT.amount));
       if (!text) throw new Error(Locale.label("errors.missingAmount", "Missing giving amount at data row {row}", { row: i + 1 }));
       const amount = amountAt(text, i);
+      const refund = pick(row, GIFT.refund);
+      if (refund && amount > 0 && Math.abs(cents(money(refund).amount)) >= cents(amount)) { voided++; return; }
       const day = toDay(dateText, dayFirst);
       if (!day) throw new Error(Locale.label("errors.givingDate", "Invalid giving date at data row {row}", { row: i + 1 }));
       const personKey = donorOf(row);

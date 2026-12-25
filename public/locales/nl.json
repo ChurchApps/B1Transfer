@@ -362,6 +362,8 @@
     "pledges": "{count} toezeggingen overgeslagen waarvan de persoon of campagne ontbreekt",
     "questions": "{count} vragen overgeslagen waarvan het formulier ontbreekt",
     "sessions": "{count} sessies overgeslagen waarvan de groep ontbreekt",
+    "noFund": "Het giftenbestand heeft geen kolom met een fonds, dus de giften gaan naar het fonds General.",
+    "noDonor": "Het giftenbestand heeft geen kolom met een gever, dus de giften zijn anoniem.",
     "unknownDonors": "Giften die anoniem zijn gemaakt omdat ze wel een e-mailadres maar geen naam of overeenkomende persoon hebben: {count}.",
     "unknownTable": "{file} bevat geen personen, groepen of giften die B1 kan lezen en is daarom overgeslagen.",
     "unmatchedMembers": "{count} groepsleden komen niet met één persoon op naam overeen en zijn overgeslagen. Neem de kolom met persoons-ID's op om ze te behouden.",

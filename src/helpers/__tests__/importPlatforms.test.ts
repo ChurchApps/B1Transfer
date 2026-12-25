@@ -152,6 +152,47 @@ test("Pushpay givers are matched to church members by name, not by Pushpay's own
   assert.deepEqual([data.donations[0].personKey, data.people.length], ["5", 2]);
 });
 
+const PLANNING_PEOPLE = "Person ID,Name Prefix,Given Name,First Name,Nickname,Middle Name,Last Name,Birthdate,Anniversary,Gender,Child,Marital Status,Status,Membership,Home Address Street Line 1,Home Address Street Line 2,Home Address City,Home Address State,Home Address Zip Code,Mobile Phone Number,Home Phone Number,Home Email,Work Email,Household ID,Household Name,Household Primary Contact";
+
+test("a Planning Center people export keeps every column B1 has a place for", async () => {
+  const data = await load(Source.PLANNING_CENTER_ZIP, csv("people.csv", PLANNING_PEOPLE, "11,Dr.,,Pat,Patty,Q,Lee,1980-03-09,2001-06-02,Female,false,Married,active,Member,1 Main St,Apt 2,Tulsa,OK,74101,555-0100,555-0101,p@example.org,,900,Lee Household,Pat Lee", "12,,,Kim,,,Lee,2015-04-30,,Male,true,,active,Visitor,1 Main St,Apt 2,Tulsa,OK,74101,,,,,900,Lee Household,Pat Lee"));
+  const [pat, kim] = data.people;
+  assert.deepEqual([
+    pat.name.prefix, pat.name.first, pat.name.nick, pat.name.middle, pat.name.last, pat.membershipStatus, pat.maritalStatus, pat.gender
+  ], [
+    "Dr.", "Pat", "Patty", "Q", "Lee", "Member", "Married", "Female"
+  ]);
+  const c = pat.contactInfo;
+  assert.deepEqual([
+    c.address1, c.address2, c.city, c.state, c.zip, c.mobilePhone, c.homePhone, c.email
+  ], [
+    "1 Main St", "Apt 2", "Tulsa", "OK", "74101", "555-0100", "555-0101", "p@example.org"
+  ]);
+  assert.deepEqual([families(data), kim.householdRole], [[["Lee Household", ["Pat", "Kim"]]], "Child"]);
+});
+
+test("Realm's own people columns are read", async () => {
+  const data = await load(Source.REALM, csv("list.csv",
+    "Individual Id,Label,First Name,Last Name,Primary Email,Family Id,Primary Phone Number,Title,Individual Status,Address Line 1 (Primary),Address Line 2 (Primary),Address City (Primary),Address Postal Code (Primary),Address State (Primary),Membership Date,Primary Email Address,Alternate Email Address,Home Phone Number,Mobile Phone Number,Date of Birth,Marital Status,Family Position,Pronouns,Member Status",
+    "5,Pat Lee,Pat,Lee,p@example.org,2,555-0100,Dr.,Active,1 Main St,,Tulsa,74101,OK,1/2/2010,p@example.org,,555-0101,555-0100,3/9/1980,Married,Head,,Member"));
+  const [pat] = data.people, c = pat.contactInfo;
+  assert.deepEqual([
+    pat.importKey, pat.name.first, pat.name.last, pat.membershipStatus, pat.householdRole, String(pat.birthDate).slice(0, 10), c.email, c.mobilePhone, c.homePhone, c.address1, c.city, c.state, c.zip
+  ],
+  [
+    "5", "Pat", "Lee", "Member", "Head", "1980-03-09", "p@example.org", "555-0100", "555-0101", "1 Main St", "Tulsa", "OK", "74101"
+  ]);
+});
+
+test("a giving file says when its fund or donor column is not found, and leaves out full refunds", async () => {
+  const people = csv("people.csv", PLANNING_PEOPLE, "11,,,Pat,,,Lee" + ",".repeat(19));
+  const head = "Donation ID,Received Date,Amount,Refund Amount,Payment Method,Status";
+  const bare = await load(Source.PLANNING_CENTER_ZIP, people, csv("donations.csv", head, "1,2026-01-04,20.00,0.00,Cash,succeeded", "2,2026-01-04,30.00,-30.00,Card,"));
+  assert.deepEqual([bare.donations.map(d => [d.amount, d.personKey]), bare.notices.filter(n => /column was found/.test(n)).length], [[[20, ""]], 2]);
+  const full = await load(Source.PLANNING_CENTER_ZIP, people, csv("donations.csv", head + ",Donor Name,Fund", "1,2026-01-04,20.00,,Cash,succeeded,Pat Lee,Missions"));
+  assert.deepEqual([full.donations[0].personKey, full.funds.map(f => f.name), full.notices.filter(n => /column was found/.test(n)).length], ["11", ["Missions"], 0]);
+});
+
 test("Realm's repeated columns and primary address load", async () => {
   const data = await load(Source.REALM, csv("Individual List.csv", "Individual Id,Label,First Name,Last Name,Primary Email,Family Id,Primary Phone Number,First Name,Last Name,Individual Status,Address Line 1 (Primary),Address City (Primary),Address Postal Code (Primary),Address State (Primary),Date of Birth,Family Position", "1,Pat Lee,,,pat@example.org,5,555-0100,Pat,Lee,Active,1 Main St,Tulsa,74101,OK,3/9/1980,Head"));
   assert.deepEqual([data.people[0].name.first, data.people[0].contactInfo.zip, data.people[0].contactInfo.mobilePhone], ["Pat", "74101", "555-0100"]);

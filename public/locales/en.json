@@ -362,6 +362,8 @@
     "pledges": "Skipped {count} pledges with a missing person or campaign",
     "questions": "Skipped {count} questions of a missing form",
     "sessions": "Skipped {count} sessions of a missing group",
+    "noFund": "No fund column was found in the giving file, so its gifts go to the General fund.",
+    "noDonor": "No donor column was found in the giving file, so its gifts are anonymous.",
     "unknownDonors": "Gifts made anonymous because they have an email but no name or matching person: {count}.",
     "unknownTable": "{file} has no people, groups or gifts that B1 can read, so it was skipped.",
     "unmatchedMembers": "{count} group members do not match one person by name and were skipped. Include the person ID column to keep them.",

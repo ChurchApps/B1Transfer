@@ -65,7 +65,8 @@ export const GIFT: Columns = {
   donorType: ["contributortype"],
   status: ["status", "transactionstatus"],
   // Filled in only when the money went back.
-  voided: ["voided", "refundedatdate"]
+  voided: ["voided", "refundedatdate"],
+  refund: ["refundamount", "refundedamount", "amountrefunded"]
 };
 export const GROUP = ["groupname", "group"];
 export const NOTE: Columns = { content: ["note"], date: ["createdon"], author: ["username"], isPrivate: ["isprivate"] };
