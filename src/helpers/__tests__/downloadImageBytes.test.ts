@@ -3,75 +3,25 @@ import assert from "node:assert/strict";
 import { ApiHelper } from "@churchapps/apphelper";
 import getB1Data from "../ImportHelpers/ImportB1DbHelper";
 import { UploadHelper } from "../UploadHelper";
+import { readPhoto } from "../Photos";
+import { SAMPLE_PHOTO } from "./sampleData";
 
-type ZipFile = { name: string, contents: string | Uint8Array };
-
-// Issue #1261: a photo download that fails at the network level never settled,
-// so the export hung on the Photos step forever.
-class FakeXhr {
-  static outcome: "error" | "timeout" | "abort" | number = 200;
-  status = 0;
-  response: Blob = null;
-  responseType = "";
-  timeout = 0;
-  onload: () => void = null;
-  onerror: () => void = null;
-  ontimeout: () => void = null;
-  onabort: () => void = null;
-  open() { }
-  send() {
-    setTimeout(() => {
-      const o = FakeXhr.outcome;
-      if (o === "error") this.onerror?.();
-      else if (o === "timeout") this.ontimeout?.();
-      else if (o === "abort") this.onabort?.();
-      else { this.status = o; this.response = new Blob(["img"]); this.onload?.(); }
-    }, 0);
-  }
-}
-(globalThis as { XMLHttpRequest: unknown }).XMLHttpRequest = FakeXhr;
-
-const settles = (p: Promise<void>) => Promise.race([
-  p.then(() => "settled"),
-  new Promise(r => setTimeout(() => r("hung"), 200))
-]);
-
-for (const outcome of ["error", "timeout", "abort"] as const) {
-  test(`a photo download that ends in ${outcome} is skipped instead of hanging`, async () => {
-    FakeXhr.outcome = outcome;
-    const files: ZipFile[] = [];
-    assert.equal(await settles(UploadHelper.downloadImageBytes(files, "1.png", "https://content/1.png")), "settled");
-    assert.equal(files.length, 0);
-  });
-}
-
-test("a 404 photo is skipped rather than saved as an image", async () => {
-  FakeXhr.outcome = 404;
-  const files: ZipFile[] = [];
-  await UploadHelper.downloadImageBytes(files, "1.png", "https://content/1.png");
-  assert.equal(files.length, 0);
-});
-
-test("a 200 photo is added to the zip files", async () => {
-  FakeXhr.outcome = 200;
-  const files: ZipFile[] = [];
-  await UploadHelper.downloadImageBytes(files, "1.png", "https://content/1.png");
-  assert.equal(files.length, 1);
-  assert.equal(files[0].name, "1.png");
-});
-
-// Issue #1289: a photo that downloads but can't be read must also be skipped.
-test("a photo whose bytes can't be read is skipped instead of hanging", async () => {
-  FakeXhr.outcome = 200;
-  const original = Blob.prototype.arrayBuffer;
-  Blob.prototype.arrayBuffer = () => Promise.reject(new Error("read failed"));
+// Issue #1261 and #1289: a photo that fails to download or be read is skipped, and never stops the transfer.
+test("a photo that cannot be downloaded or is not an image is skipped", async () => {
+  const original = globalThis.fetch;
+  const png = Buffer.from(SAMPLE_PHOTO.split(",")[1], "base64");
+  const responses: Record<string, () => Promise<unknown>> = {
+    down: () => Promise.reject(new TypeError("Failed to fetch")),
+    missing: async () => new Response(png, { status: 404 }),
+    page: async () => new Response("<html></html>"),
+    unreadable: async () => ({ ok: true, arrayBuffer: () => Promise.reject(new Error("read failed")) }),
+    good: async () => new Response(png)
+  };
+  globalThis.fetch = ((url: string) => responses[url.split("/").pop()]()) as typeof fetch;
   try {
-    const files: ZipFile[] = [];
-    assert.equal(await settles(UploadHelper.downloadImageBytes(files, "1.png", "https://content/1.png")), "settled");
-    assert.equal(files.length, 0);
-  } finally {
-    Blob.prototype.arrayBuffer = original;
-  }
+    for (const name of ["down", "missing", "page", "unreadable"]) assert.equal(await readPhoto("https://content/" + name), undefined, name);
+    assert.equal((await readPhoto("https://content/good")).type, "image/png");
+  } finally { globalThis.fetch = original; }
 });
 
 test("ZIP completion waits for the download and propagates save failures", async () => {
@@ -131,7 +81,7 @@ test("a B1 backup accepts empty collections and skips child reads without parent
       return [];
     }) as typeof ApiHelper.get;
     const data = await getB1Data();
-    assert.ok(Object.values(data).every(rows => Array.isArray(rows) && rows.length === 0));
+    assert.ok(Object.entries(data).every(([key, rows]) => key === "storage" || (Array.isArray(rows) && rows.length === 0)));
   } finally {
     ApiHelper.get = get;
   }

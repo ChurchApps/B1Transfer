@@ -109,7 +109,10 @@ export const TabRun = (props: Props) => {
     if (hasError) return importing ? Locale.label("run.importErrors", "Import finished with errors") : Locale.label("run.exportErrors", "Export finished with errors");
     return importing ? Locale.label("run.importDone", "Import complete") : Locale.label("run.exportDone", "Export complete");
   };
+  const undone = undoState === "done";
+  const warn = hasError && !undone;
   const resultText = () => {
+    if (undone) return Locale.label("run.undoneTitle", "Import undone");
     if (hasError) return importing ? Locale.label("run.importResultErrors", "Import Completed with Errors") : Locale.label("run.exportResultErrors", "Export Completed with Errors");
     return importing ? Locale.label("run.importResult", "Import Complete!") : Locale.label("run.exportResult", "Export Complete!");
   };
@@ -156,18 +159,18 @@ export const TabRun = (props: Props) => {
         </Card>
 
         {isAllDone && (
-          <Card sx={{ mt: 3, border: hasError ? "1px solid" : "2px solid", borderColor: hasError ? "warning.main" : "success.main" }}>
+          <Card sx={{ mt: 3, border: warn ? "1px solid" : "2px solid", borderColor: warn ? "warning.main" : "success.main" }}>
             <CardContent sx={{ textAlign: "center", py: 4 }}>
-              <TaskAlt sx={{ fontSize: 56, color: hasError ? "warning.main" : "success.main", mb: 2 }} />
+              <TaskAlt sx={{ fontSize: 56, color: warn ? "warning.main" : "success.main", mb: 2 }} />
               <Typography variant="h5" gutterBottom sx={{ fontWeight: 600 }}>
                 {resultText()}
               </Typography>
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
+              {!undone && <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
                 {errorCount > 0
                   ? Locale.label("run.stepsFailed", "{done} of {total} steps completed successfully, {failed} failed", { done: completedCount, total: steps.length, failed: errorCount })
                   : Locale.label("run.stepsDone", "{done} of {total} steps completed successfully", { done: completedCount, total: steps.length })}
-              </Typography>
-              {props.exportError && (
+              </Typography>}
+              {props.exportError && !undone && (
                 <Alert severity="error" sx={{ mb: 2, textAlign: "left" }}>
                   {props.exportError}
                 </Alert>
@@ -177,13 +180,13 @@ export const TabRun = (props: Props) => {
                   {Locale.label("run.downloaded", "Your file has been downloaded. Check your browser's downloads folder.")}
                 </Typography>
               )}
-              {props.dataExportSource === DataSourceType.B1_DB && !hasError && (
+              {props.dataExportSource === DataSourceType.B1_DB && !hasError && !undone && (
                 <Typography variant="body2" color="text.secondary">
                   {Locale.label("run.written", "Writes finished. Check counts, relationships and giving before relying on these records.")}
                 </Typography>
               )}
 
-              {props.dataExportSource === DataSourceType.B1_DB && props.batchId && (
+              {props.dataExportSource === DataSourceType.B1_DB && props.batchId && !undone && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                   {Locale.label("run.batch", "Review batch {batch} in B1Admin → Settings → Batches. Some record types are tracked separately.", { batch: props.batchId })}
                 </Typography>
@@ -214,8 +217,8 @@ export const TabRun = (props: Props) => {
                 </Box>
               )}
 
-              {undoState === "done" && (
-                <Alert severity="success" sx={{ mt: 3 }}>{Locale.label("run.undone", "Import undone for tracked records. Check the database counts and any custom fields.")}</Alert>
+              {undone && (
+                <Alert severity="success" sx={{ mt: 3 }}>{Locale.label("run.undone", "Tracked records are back as they were. Check the database counts and any custom fields.")}</Alert>
               )}
             </CardContent>
           </Card>

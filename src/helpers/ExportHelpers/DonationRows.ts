@@ -3,7 +3,7 @@ import { Locale } from "../Locale";
 
 // IDs come from database exports and import keys from files. Keep the two
 // namespaces separate, even when a key happens to equal another row's ID.
-export const makeLookup = <T extends { id?: string, importKey?: string }>(items: T[]) => {
+const makeLookup = <T extends { id?: string, importKey?: string }>(items: T[]) => {
   const ids = new Map<string, T>();
   const keys = new Map<string, T>();
   for (const item of items) {

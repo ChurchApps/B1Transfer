@@ -5,6 +5,7 @@ import {
   , ImportHouseholdInterface
 } from "../ImportHelper";
 import Papa from "papaparse";
+import { addPhotos } from "../ZipPhotos";
 import { runStep } from "./RunStep";
 
 const generateTithelyZip = async (importData: ImportDataInterface, updateProgress: (name: string, status: string) => void) => {
@@ -15,6 +16,7 @@ const generateTithelyZip = async (importData: ImportDataInterface, updateProgres
 
   const peopleCsv = await exportPeople(importData, runImport);
   files.push({ name: "people.csv", contents: peopleCsv });
+  await addPhotos(importData.people, files, updateProgress);
 
   if (importData.donations.length > 0) {
     const givingCsv = await exportDonations(importData, runImport);
@@ -44,7 +46,7 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         last_name: p.name?.last ?? "",
         middle_name: p.name?.middle ?? "",
         nickname: p.name?.nick ?? "",
-        prefix: p.name?.title ?? "",
+        prefix: p.name?.prefix ?? "",
         suffix: p.name?.suffix ?? "",
         email_address: p.contactInfo?.email ?? "",
         mobile_phone: p.contactInfo?.mobilePhone ?? "",
@@ -74,10 +76,12 @@ const exportDonations = async (importData: ImportDataInterface, runImport: (keyN
   await runImport("Donations", async () => {
     for (const { donation, batch, fund, fundAmount } of donationRows(importData)) {
       const row: Record<string, string> = {
+        transaction_id: donation.importKey || donation.id || "",
         date: String(donation.donationDate || batch?.batchDate || ""),
         amount: (fundAmount ?? donation.amount)?.toString() ?? "",
         fund_name: fund?.name ?? "",
         payment_method: donation.method ?? "",
+        check_number: donation.methodDetails ?? "",
         notes: donation.notes ?? "",
         batch_name: batch?.name ?? "",
         individual_id: donation.personKey ?? donation.person?.id ?? ""
@@ -94,14 +98,14 @@ const exportGroups = async (importData: ImportDataInterface, runImport: (keyName
   const data: Record<string, unknown>[] = [];
 
   await runImport("Groups", async () => {
-    groupMembers.forEach((gm) => {
-      const group = groups.find(g => g.importKey === gm.groupKey || g.id === gm.groupId);
-      const row: Record<string, string> = {
-        group_name: group?.name ?? "",
-        individual_id: gm.personKey ?? gm.personId ?? ""
-      };
-      data.push(row);
-    });
+    const members = new Map<string, string[]>();
+    for (const member of groupMembers) {
+      const key = member.groupKey || member.groupId;
+      if (!members.has(key)) members.set(key, []);
+      members.get(key).push(member.personKey || member.personId);
+    }
+    // A group without members still gets a row, so it is not lost.
+    for (const group of groups) for (const id of members.get(group.importKey || group.id) || [""]) data.push({ group_name: group.name, individual_id: id });
   });
 
   return Papa.unparse(data);

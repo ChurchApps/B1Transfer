@@ -29,10 +29,10 @@ try {
     await dialog.getByText(TRANSFER_CHURCH_NAME, { exact: true }).click();
   }
   if (new URL(page.url()).origin !== origin.origin) throw Error("Unexpected sign-in origin");
-  await page.getByText("Planning Center Zip", { exact: true }).click();
+  await page.getByText("Planning Center", { exact: true }).click();
   await page.locator("input[type=file]").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: bytes });
   await page.getByText("Continue to Destination").waitFor();
-  if (await page.getByText(/people have possible matches in this source/).count()) throw Error("Review duplicates in source");
+  if (await page.getByText(/Possible matches in this source/).count()) throw Error("Review duplicates in source");
   await page.getByText("Continue to Destination").click();
   await page.getByText("B1 Database", { exact: true }).click();
   const review = page.locator("[data-church-id]");

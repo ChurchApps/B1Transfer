@@ -4,7 +4,7 @@ import { Decisions, formatNotes, planFor, preflight, supported } from "../helper
 import { giving } from "../helpers/Giving";
 import { countRows, Snapshot } from "../helpers/MigrationReview";
 import React, { useState } from "react";
-import { Box, Typography, Button, Alert, Link, FormGroup, FormControlLabel, Checkbox, MenuItem, TextField } from "@mui/material";
+import { Box, Typography, Button, Alert, FormGroup, FormControlLabel, Checkbox, MenuItem, TextField } from "@mui/material";
 import { FormatSelector, FormatOption } from "./FormatSelector";
 import { ImportDataInterface } from "../helpers/ImportHelper";
 import { DataSourceType } from "../types";
@@ -20,13 +20,15 @@ import generateCCBZip from "../helpers/ExportHelpers/ExportCCBHelper";
 import { FinalCountPreview } from "./FinalCountPreview";
 import { ExportCategoriesInterface } from "../Home";
 import { hasSkips } from "../helpers/ExportHelpers/RunStep";
-import { Sentence } from "./Sentence";
+import { B1Connect } from "./B1Connect";
+import { ConnectedChurch, connectedChurch, isSameChurch } from "../helpers/Session";
+import { asRestored } from "../helpers/ImportHelpers/ImportB1SqliteHelper";
 import { Locale } from "../helpers/Locale";
 
 const destinationFormats = (): FormatOption[] => [
-  { value: DataSourceType.B1_DB, label: Locale.label("formats.b1Database", "B1 Database"), description: Locale.label("destination.b1Db", "Write directly into your hosted B1 data") },
+  { value: DataSourceType.B1_DB, label: Locale.label("formats.b1Database", "B1 Database"), description: Locale.label("destination.b1Db", "Write into hosted B1 or your own server") },
   { value: DataSourceType.B1_SQLITE, label: Locale.label("formats.b1Backup", "B1 Backup"), description: Locale.label("destination.b1Sqlite", "One .sqlite file with photos") },
-  { value: DataSourceType.BREEZE_ZIP, label: Locale.label("formats.breezeExport", "Breeze Export Zip"), description: Locale.label("destination.breezeZip", "People, photos, events and giving") },
+  { value: DataSourceType.BREEZE_ZIP, label: Locale.label("formats.breezeExport", "Breeze Export Zip"), description: Locale.label("destination.breezeZip", "People, photos, tags and giving") },
   { value: DataSourceType.PLANNING_CENTER_ZIP, label: "Planning Center Zip", description: Locale.label("destination.peopleZip", "People and households only") },
   { value: DataSourceType.TITHELY_CSV, label: Locale.label("formats.tithelyExport", "Tithe.ly Export"), description: Locale.label("destination.tithelyCsv", "People, giving and group members") },
   { value: DataSourceType.CCB_CSV, label: Locale.label("formats.ccbExport", "CCB / Pushpay Export"), description: Locale.label("destination.ccbCsv", "People and giving") }
@@ -36,6 +38,8 @@ interface Props {
   checkpoint: () => Promise<void>;
   setSnapshot: (snapshot: Snapshot) => void;
   dataImportSource?: string;
+  // The church the data was read from, when it came straight from B1.
+  sourceChurch?: ConnectedChurch;
   importData: ImportDataInterface;
   setActiveTab: (tabName: string) => void;
   dataExportSource: string | null;
@@ -58,7 +62,6 @@ export const TabDestination = (props: Props) => {
   const [choices, setChoices] = useState<Decisions>(new Map());
   const [homes, setHomes] = useState<Map<string, string>>(new Map());
   const [approved, approve] = useState(false);
-  const [loginError, setLoginError] = useState<boolean>(false);
   const progress: Record<string, string> = {};
 
   const setProgress = (name: string, status: string) => {
@@ -78,33 +81,41 @@ export const TabDestination = (props: Props) => {
     }
   };
 
-  const handleSelect = (e: string) => {
-    setLoginError(false);
+  const resetReview = () => {
     setChoices(new Map());
     setHomes(new Map());
     approve(false);
     props.setExportError(null);
-    if (e === DataSourceType.B1_DB && props.dataImportSource === e) { props.setExportError(Locale.label("destination.chooseFile", "Choose a file destination when reading from B1.")); return; }
-    if (e === DataSourceType.B1_DB && !context?.user) {
-      setLoginError(true);
-      return;
-    }
-    previewRequest.current++;
-    props.setDataExportSource(e);
-    if (e === DataSourceType.B1_DB) {
-      getB1DBData(previewRequest.current);
-      props.setShowFinalCount(true);
-    } else {
-      props.setShowFinalCount(false);
-    }
   };
+
+  const church = connectedChurch(context);
+  const db = props.dataExportSource === DataSourceType.B1_DB;
+  const target = db && church && !isSameChurch(church, props.sourceChurch) ? church : undefined;
+  // Read the destination church as soon as one is connected, and again when it changes.
+  React.useEffect(() => {
+    previewRequest.current++;
+    setB1Data(undefined);
+    resetReview();
+    props.setShowFinalCount(!!target);
+    if (target) void getB1DBData(previewRequest.current);
+  }, [target?.api, target?.id, db]);
+
+  const handleSelect = (e: string) => {
+    resetReview();
+    // Choosing B1 again retries a read that failed.
+    if (target && e === props.dataExportSource) void getB1DBData(++previewRequest.current);
+    props.setDataExportSource(e);
+  };
+
+  const source = React.useMemo(() => (db && props.dataImportSource === DataSourceType.B1_DB ? asRestored(props.importData) : props.importData), [db, props.importData, props.dataImportSource]);
 
   const getFilteredData = (): ImportDataInterface => {
     const cats = { ...props.exportCategories };
     for (const key of Object.keys(cats) as (keyof ExportCategoriesInterface)[]) cats[key] &&= supported(props.dataExportSource, key);
-    const data = props.importData;
+    const data = source;
     const file = props.dataExportSource === DataSourceType.B1_SQLITE;
     return {
+      storage: data.storage,
       notes: cats.people ? data.notes || [] : [],
       campaigns: cats.donations ? data.campaigns || [] : [],
       pledges: cats.donations ? data.pledges || [] : [],
@@ -140,14 +151,13 @@ export const TabDestination = (props: Props) => {
   const isFileDestination = (type: string) => type !== DataSourceType.B1_DB;
 
   const filtered = getFilteredData();
-  const db = props.dataExportSource === DataSourceType.B1_DB;
-  const plan = React.useMemo(() => planFor(filtered, choices, homes, b1Data?.householdPickupPeople), [props.importData, props.exportCategories, props.dataExportSource, choices, homes, b1Data]);
+  const plan = React.useMemo(() => planFor(filtered, choices, homes, b1Data?.householdPickupPeople), [source, props.exportCategories, props.dataExportSource, choices, homes, b1Data]);
   const issues = React.useMemo(() => db ? [...plan.errors, ...preflight(plan.selected)] : giving(plan.selected).issues, [db, plan]);
   const empty = !Object.values(plan.prepared).some(rows => Array.isArray(rows) && rows.length) && !plan.updates.length;
   const handleExport = async (e: string) => {
     if (empty || issues.length || (plan.updates.length && !approved)) return;
     props.setExportError(null);
-    if (e === props.dataImportSource && !isFileDestination(e)) {
+    if (!isFileDestination(e) && !target) {
       props.setExportError(Locale.label("destination.sameSource", "Export source must be different than import source to avoid duplication of data."));
       return;
     } else {
@@ -169,8 +179,7 @@ export const TabDestination = (props: Props) => {
           }
           case DataSourceType.B1_SQLITE: {
             const left = categoryLabels.filter(({ key }) => !props.exportCategories[key]).map(({ fileName }) => fileName + " (not selected)");
-            const church = props.dataImportSource === DataSourceType.B1_DB ? context?.userChurch?.church?.name : undefined;
-            await generateB1Sqlite({ ...exportData, omissions: [...(props.importData.omissions || []), ...left] }, setProgress, church);
+            await generateB1Sqlite({ ...exportData, omissions: [...(props.importData.omissions || []), ...left] }, setProgress, props.sourceChurch?.name);
             break;
           }
           case DataSourceType.BREEZE_ZIP: {
@@ -231,14 +240,6 @@ export const TabDestination = (props: Props) => {
         {Locale.label("destination.subtitle", "Pick which data to include, then where it should go.")}
       </Typography>
 
-      {loginError && (
-        <Alert severity="error" sx={{ mb: 2, maxWidth: 500 }}>
-          <Sentence text={Locale.label("destination.logInFirst", "You must be logged in to use B1 Database as a destination. Please {slot} first.")}>
-            <Link href="/login" sx={{ color: "inherit", fontWeight: "bold", textDecoration: "underline" }}>{Locale.label("source.logIn", "log in")}</Link>
-          </Sentence>
-        </Alert>
-      )}
-
       {props.exportError && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => props.setExportError(null)}>
           {props.exportError}
@@ -261,13 +262,17 @@ export const TabDestination = (props: Props) => {
       <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600, color: "text.primary" }}>{Locale.label("destination.sendTo", "2. Send it to")}</Typography>
       <FormatSelector options={destinationFormats()} value={props.dataExportSource} onSelect={handleSelect} />
 
-      {!!props.importData.notices?.length && <Alert severity="warning">{Locale.label("destination.skippedRows", "{count} source rows were skipped. Review the exclusions in Preview.", { count: props.importData.notices.length })}</Alert>}
+      {db && <B1Connect title={Locale.label("destination.whichB1", "Which B1 should receive the data?")} exclude={props.sourceChurch} keepPage />}
+
+      {!!source.notices?.length && <Alert severity="warning">{source === props.importData
+        ? Locale.label("destination.skippedRows", "{count} source rows were skipped. Review the exclusions in Preview.", { count: source.notices.length })
+        : source.notices.map(notice => <div key={notice}>{notice}</div>)}</Alert>}
       {props.dataExportSource && <>
         <Alert severity={db || props.dataExportSource === DataSourceType.B1_SQLITE ? "info" : "warning"} sx={{ my: 2 }}>
           {formatNotes(props.dataExportSource)} {!db && props.dataExportSource !== DataSourceType.B1_SQLITE && Locale.label("destination.otherOmitted", "Other categories and B1-specific fields are omitted. Keep the original archive.")}
         </Alert>
         {props.dataExportSource === DataSourceType.B1_SQLITE && <Omissions items={props.importData.omissions} fromB1={props.dataImportSource === DataSourceType.B1_DB} />}
-        {db && <RecurringGiftNotice count={props.importData.recurringGifts?.length} />}
+        {target && <RecurringGiftNotice count={props.importData.recurringGifts?.length} />}
         {empty && <Alert severity="warning">{Locale.label("destination.empty", "No supported records selected.")}</Alert>}
         {!!issues.length && <Alert severity="error">{Locale.label("destination.resolve", "Resolve these issues before transferring. Check omitted categories or return to Preview.")}
           <ul>{issues.slice(0, 20).map((message, i) => <li key={i}>{message}</li>)}</ul>
@@ -276,23 +281,22 @@ export const TabDestination = (props: Props) => {
       </>}
 
       {props.dataExportSource && isFileDestination(props.dataExportSource) && (
-        <Box sx={{ mt: 1 }}>
+        <Box sx={{ mt: 3, display: "flex", justifyContent: "flex-end" }}>
           <Button
             variant="contained"
-            color="success"
             size="large"
-            disabled={empty || !!issues.length} onClick={() => handleExport(props.dataExportSource)}
-            sx={{ px: 4 }}
+            disabled={empty || !!issues.length}
+            onClick={() => handleExport(props.dataExportSource)}
           >
             {Locale.label("destination.startExport", "Start Export")}
           </Button>
         </Box>
       )}
 
-      {props.showFinalCount && !b1Data && !props.exportError && <Typography role="status">{Locale.label("destination.checking", "Checking current B1 records…")}</Typography>}
-      {props.showFinalCount && props.importData && b1Data && (
+      {target && !b1Data && !props.exportError && <Typography role="status">{Locale.label("destination.checking", "Checking current B1 records…")}</Typography>}
+      {target && props.importData && b1Data && (
         <Box sx={{ mt: 3 }}>
-          <Typography variant="h3" data-church-id={context?.userChurch?.church?.id} data-people={plan.prepared.people.length}>{Locale.label("destination.review", "Review changes to {church}", { church: context?.userChurch?.church?.name || "B1" })}</Typography>
+          <Typography variant="h3" data-church-id={target.id} data-people={plan.prepared.people.length}>{Locale.label("destination.review", "Review changes to {church}", { church: target.name })}</Typography>
           <MatchReview incoming={filtered.people} existing={b1Data.people} choices={choices} change={next => { setChoices(next); approve(false); }} />
           {plan.splits.map(family => (
             <Box key={family.key} sx={{ my: 2, maxWidth: 560 }}>
@@ -305,12 +309,12 @@ export const TabDestination = (props: Props) => {
           <Typography>{Locale.label("destination.summary", "{linked} linked · {updates} profile updates · {skipped} skipped · {gifts} excluded gifts", { linked: plan.linked.size, updates: plan.updates.length, skipped: plan.skipped.size, gifts: filtered.donations.length - plan.prepared.donations.length })}</Typography>
           {!!plan.updates.length && <FormControlLabel control={<Checkbox checked={approved} onChange={e => approve(e.target.checked)} />} label={Locale.label("destination.approve", "Apply the reviewed profile updates. Back up B1 first.")} />}
           <FinalCountPreview importData={plan.prepared} b1Data={b1Data} />
-          <Box sx={{ mt: 2, display: "flex", justifyContent: "flex-end" }}>
+          <Box sx={{ mt: 3, display: "flex", justifyContent: "flex-end" }}>
             <Button
               variant="contained"
-              color="success"
-              disabled={empty || !!issues.length || (!!plan.updates.length && !approved)} onClick={() => handleExport(DataSourceType.B1_DB)}
-              sx={{ textTransform: "none", borderRadius: 2, fontWeight: 600, px: 4 }}
+              size="large"
+              disabled={empty || !!issues.length || (!!plan.updates.length && !approved)}
+              onClick={() => handleExport(DataSourceType.B1_DB)}
             >
               {Locale.label("destination.startTransfer", "Start Transfer")}
             </Button>

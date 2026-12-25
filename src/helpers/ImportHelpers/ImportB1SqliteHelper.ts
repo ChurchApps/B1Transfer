@@ -1,6 +1,7 @@
 import type { ImportDataInterface } from "../ImportHelper";
 import { withBackup, BackupConnection } from "../Backup";
-import { decodeRow, OMISSIONS, PHOTOS, TABLES } from "../Backup/schema";
+import { decodeRow, encodeRow, IMAGES, OMISSIONS, PHOTOS, TABLES } from "../Backup/schema";
+import { hasPhoto, PHOTO_RECORDS, type PhotoRecord } from "../Photos";
 import { Locale } from "../Locale";
 
 const ROWS_PER_CALL = 2000;
@@ -36,7 +37,7 @@ const dropOrphans = (data: ImportDataInterface) => {
   if (unbatched.length) {
     data.batches.push({ importKey: "missing-batch", name: "Gifts from a deleted batch" });
     unbatched.forEach(d => { d.batchKey = "missing-batch"; });
-    notices.push(Locale.label("notices.missingBatch", "Placed {count} gifts of a missing batch in a new batch", { count: unbatched.length }));
+    notices.push(Locale.label("notices.missingBatch", "Gifts from a missing batch, placed in a new batch: {count}", { count: unbatched.length }));
   }
   const known = keys(data.funds);
   const missingFunds = new Set(data.fundDonations.filter(f => f.fundKey && donations.has(f.donationKey) && !known.has(f.fundKey)).map(f => f.fundKey));
@@ -95,6 +96,23 @@ const readB1Sqlite = (source: Blob): Promise<ImportDataInterface> => withBackup(
     if (person) person.photo = URL.createObjectURL(new Blob([photo as Blob], { type: contentType as string }));
   });
 
+  const pictured = new Map(PHOTO_RECORDS.flatMap(({ recordType, rows }) => rows(data).map((row): [string, PhotoRecord] => [recordType + "|" + row.importKey, row])));
+  await readAll(file, IMAGES.name, PHOTOS_PER_CALL, ([recordType, recordId, contentType, picture]) => {
+    const row = pictured.get(recordType + "|" + recordId);
+    if (row) Object.assign(row, { photoLink: row.photoUrl, photoUrl: URL.createObjectURL(new Blob([picture as Blob], { type: contentType as string })) });
+  });
+  return settle(data, people);
+});
+
+// Rows read straight from one B1 server, in the shape a restored backup has, so they can be written to another.
+export const asRestored = (live: ImportDataInterface): ImportDataInterface => {
+  const data = { omissions: live.omissions, storage: live.storage } as ImportDataInterface;
+  for (const table of TABLES) (data as unknown as Record<string, unknown[]>)[table.data] = ((live[table.data] || []) as object[]).map(row => decodeRow(table, encodeRow(table, row)));
+  data.people.forEach((p, i) => { if (hasPhoto(live.people[i])) Object.assign(p, { photo: live.people[i].photo, photoUpdated: live.people[i].photoUpdated }); });
+  return settle(data, new Map(data.people.map(p => [p.importKey, p])));
+};
+
+const settle = (data: ImportDataInterface, people: Map<string, ImportDataInterface["people"][number]>) => {
   data.notices = dropOrphans(data);
   data.groupServiceTimes.forEach(t => { t.groupId = t.groupKey; });
   const funds = new Map(data.funds.map(f => [f.importKey, f]));
@@ -107,8 +125,8 @@ const readB1Sqlite = (source: Blob): Promise<ImportDataInterface> => withBackup(
     d.fundKey = firstFund.get(d.importKey);
   });
   return data;
-});
+};
 
-export const releasePhotos = (data: ImportDataInterface) => data.people.forEach(p => { if (p.photo?.startsWith("blob:")) URL.revokeObjectURL(p.photo); });
+export const releasePhotos = (data: ImportDataInterface) => [...data.people.map(p => p.photo), ...PHOTO_RECORDS.flatMap(({ rows }) => rows(data).map(row => row.photoUrl))].forEach(url => { if (url?.startsWith("blob:")) URL.revokeObjectURL(url); });
 
 export default readB1Sqlite;

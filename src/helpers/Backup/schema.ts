@@ -3,7 +3,7 @@ import { ImportHelper, type ImportDataInterface } from "../ImportHelper";
 // The B1 backup file. deploy/backup-format.md documents it; update that page and FORMAT_VERSION with any change here.
 // "B1TF". The server's own church files use a different id, so the two are never mistaken for each other.
 export const APPLICATION_ID = 0x42315446;
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 // date is stored and read as YYYY-MM-DD. day is stored the same way but read as a Date. datetime is ISO 8601 in UTC.
 export type ColumnType = "text" | "integer" | "real" | "boolean" | "date" | "day" | "datetime" | "json" | "blob";
@@ -215,9 +215,14 @@ export const TABLES: BackupTable[] = [
 
 // Tables that hold something other than imported rows.
 export const PHOTOS = { name: "photos", columns: { personId: "text", contentType: "text", data: "blob" } as Record<string, ColumnType> };
+// Pictures of anything other than a person: groups, pickup contacts and forms.
+export const IMAGES = { name: "images", since: 2, columns: { recordType: "text", recordId: "text", contentType: "text", data: "blob" } as Record<string, ColumnType> };
 export const META = { name: "meta", columns: { key: "text", value: "text" } as Record<string, ColumnType> };
 export const OMISSIONS = { name: "omissions", columns: { description: "text" } as Record<string, ColumnType> };
-export const ALL_TABLES: { name: string, columns: Record<string, ColumnType> }[] = [META, OMISSIONS, ...TABLES, PHOTOS];
+// since is the first format version with that table.
+interface AnyTable { name: string, since?: number, columns: Record<string, ColumnType> }
+export const ALL_TABLES: AnyTable[] = [META, OMISSIONS, ...TABLES, PHOTOS, IMAGES];
+export const tablesIn = (version: number) => ALL_TABLES.filter(table => (table.since || 1) <= version);
 
 const SQL_TYPES: Record<ColumnType, string> = { text: "TEXT", integer: "INTEGER", real: "REAL", boolean: "INTEGER", date: "TEXT", day: "TEXT", datetime: "TEXT", json: "TEXT", blob: "BLOB" };
 export const createTableSql = (table: { name: string, columns: Record<string, ColumnType> }) =>

@@ -7,8 +7,8 @@ import { graceJwt } from "./helpers/api";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(__dirname, ".tmp");
 const API = process.env.API_BASE || "http://localhost:8084";
-const SAMPLE_PATH = path.join(__dirname, "..", "public", "sampleimport.zip");
-const OLD_FORMAT_PATH = path.join(__dirname, "fixtures", "sampleimport-v1.zip");
+const SAMPLE_PATH = path.join(__dirname, "..", "public", "sample-church.sqlite");
+const OLD_FORMAT_PATHS = ["sampleimport-v1.zip", "sampleimport-v2.zip"].map(name => path.join(__dirname, "fixtures", name));
 
 test.describe.configure({ mode: "serial" });
 
@@ -74,9 +74,9 @@ async function gotoTool(page: Page) {
   await expect(page.getByText("Choose a data source")).toBeVisible({ timeout: 30000 });
 }
 
-async function importZip(page: Page, file: string) {
+async function importFile(page: Page, format: string, file: string) {
   await gotoTool(page);
-  await page.getByText("B1 Import Zip", { exact: true }).click();
+  await page.getByText(format, { exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles(file);
   await page.getByRole("button", { name: "Continue to Destination" }).click({ timeout: 60000 });
   await page.getByText("B1 Database", { exact: true }).click();
@@ -123,22 +123,22 @@ function expectCoreCounts(before: Snapshot, after: Snapshot) {
   return { john, smiths, newPeople, sundayMorning };
 }
 
-test("the downloadable sample zip imports every category into B1", async ({ page, request }) => {
+test("the downloadable sample church imports every category into B1", async ({ page, request }) => {
   test.setTimeout(420000);
   fs.mkdirSync(TMP, { recursive: true });
 
   // The link on the Source tab must serve the sample this spec checks.
   await page.goto("/");
-  await page.getByText("B1 Import Zip", { exact: true }).click();
+  await page.getByText("B1 Backup", { exact: true }).click();
   const href = await page.getByRole("link", { name: "here" }).getAttribute("href");
   const served = await request.get(href!).then(r => r.body());
   expect(served.equals(fs.readFileSync(SAMPLE_PATH))).toBeTruthy();
-  const downloaded = path.join(TMP, "sampleimport.zip");
+  const downloaded = path.join(TMP, "sample-church.sqlite");
   fs.writeFileSync(downloaded, served);
 
   const jwt = await graceJwt(request);
   const before = await snapshot(request, jwt);
-  await importZip(page, downloaded);
+  await importFile(page, "B1 Backup", downloaded);
   const after = await snapshot(request, jwt);
   const { john, smiths, newPeople } = expectCoreCounts(before, after);
 
@@ -171,13 +171,25 @@ test("the downloadable sample zip imports every category into B1", async ({ page
   expect(listPeople.every(p => newPeople.some((n: any) => n.id === p.id))).toBeTruthy();
   const youthList = added(before, after, "lists").find((l: any) => l.name === "Youth Group Families");
   expect(youthList.householdInclusion).toBe("household");
+
+  // Pictures come out of the file and are served by the church they were imported into.
+  const isPng = async (url: string) => (await request.get(url).then(r => r.body())).subarray(1, 4).toString() === "PNG";
+  const pictured = newPeople.filter((p: any) => p.photoUpdated);
+  expect(pictured).toHaveLength(24);
+  expect(await isPng(`${API}/content${pictured[0].photo}`)).toBeTruthy();
+  const groupPictures = newGroups.map((g: any) => g.photoUrl).filter(Boolean);
+  expect(groupPictures).toHaveLength(3);
+  expect(await isPng(groupPictures[0])).toBeTruthy();
+  expect(await isPng(pickups.find(p => p.name === "Linda Smith").photoUrl)).toBeTruthy();
 });
 
-test("an old-format B1 Import Zip still imports, including a group's extra service times", async ({ page, request }) => {
-  test.setTimeout(420000);
-  const jwt = await graceJwt(request);
-  const before = await snapshot(request, jwt);
-  await importZip(page, OLD_FORMAT_PATH);
-  const after = await snapshot(request, jwt);
-  expectCoreCounts(before, after);
-});
+for (const file of OLD_FORMAT_PATHS) {
+  test(`an older B1 Import Zip still imports: ${path.basename(file)}`, async ({ page, request }) => {
+    test.setTimeout(420000);
+    const jwt = await graceJwt(request);
+    const before = await snapshot(request, jwt);
+    await importFile(page, "B1 Import Zip", file);
+    const after = await snapshot(request, jwt);
+    expectCoreCounts(before, after);
+  });
+}

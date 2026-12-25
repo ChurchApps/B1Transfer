@@ -102,7 +102,7 @@ test("a family nobody linked is still created as its own household", async () =>
 });
 
 test("people with photos are sent in requests small enough for the hosted Api", async () => {
-  const data = { ...empty(), people: Array.from({ length: 100 }, (_, i) => ({ ...person("p" + i, "Person" + i), householdKey: undefined as string | undefined, photo: "data:image/png;base64," + "A".repeat(200000) })) };
+  const data = { ...empty(), people: Array.from({ length: 100 }, (_, i) => ({ ...person("p" + i, "Person" + i), householdKey: undefined as string | undefined, photo: "data:image/png;base64,iVBORw0KGgoA" + "A".repeat(200000) })) };
   const { batches, result } = await run(data);
   const people = batches.filter(b => b.path === "/people");
   assert.ok(people.length > 1);

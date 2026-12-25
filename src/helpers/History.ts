@@ -16,6 +16,14 @@ const label = (format: string) => ({
   [Format.CCB_CSV]: "CCB",
   [Format.PLANNING_CENTER_ZIP]: "Planning Center",
   [Format.BREEZE_ZIP]: "Breeze",
+  [Format.ELVANTO]: "Elvanto",
+  [Format.FELLOWSHIP_ONE]: "FellowshipOne",
+  [Format.REALM]: "Realm",
+  [Format.SERVANT_KEEPER]: "Servant Keeper",
+  [Format.ACS]: "ACS",
+  [Format.SHELBY_NEXT]: "ShelbyNext",
+  [Format.SUBSPLASH]: "Subsplash",
+  [Format.TOUCHPOINT]: "TouchPoint",
   [Format.CUSTOM_CSV]: "Spreadsheet"
 })[format as Format];
 export function recordTransfer(from: string, to: string, result: string) {

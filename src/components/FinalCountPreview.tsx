@@ -1,7 +1,7 @@
-import type { ReactElement } from "react";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { ImportDataInterface } from "../helpers/ImportHelper";
 import { DisplayBox } from "@churchapps/apphelper";
+import { countRows } from "../helpers/MigrationReview";
 import { categoryName } from "../helpers/Names";
 import { Locale } from "../helpers/Locale";
 
@@ -11,35 +11,23 @@ interface Props {
 }
 
 export const FinalCountPreview = (props: Props) => {
-  const camelCaseToWords = (str: string) => {
-    const spacedString = str.replace(/([A-Z])/g, " $1");
-    const capitalisedString = spacedString.charAt(0).toUpperCase() + spacedString.slice(1);
-    return capitalisedString;
-  };
+  const toAdd = countRows(props.importData);
+  const current = countRows(props.b1Data);
+  const keys = Object.keys(toAdd).filter(key => toAdd[key]);
+  if (!keys.length) return null;
 
-  const getRows = () => {
-    const rows: ReactElement[] = [];
-    const keys = Object.keys({ ...props.b1Data, ...props.importData }).filter(key => key !== "omissions");
-    keys.forEach((key, index) => {
-      // Optional categories (custom fields) can be missing from either side.
-      const b1Data = props.b1Data[key as keyof ImportDataInterface] || [];
-      const importData = props.importData[key as keyof ImportDataInterface] || [];
-      const total = b1Data.length + importData.length;
-      rows.push(
-        <TableRow key={index}>
-          <TableCell>{camelCaseToWords(categoryName(key))}</TableCell>
-          <TableCell>{b1Data.length}</TableCell>
-          <TableCell>{importData.length}</TableCell>
-          <TableCell>{total}</TableCell>
-        </TableRow>
-      );
-    });
-    return rows;
-  };
+  const getRows = () => keys.map(key => (
+    <TableRow key={key}>
+      <TableCell>{categoryName(key)}</TableCell>
+      <TableCell>{current[key] || 0}</TableCell>
+      <TableCell>{toAdd[key]}</TableCell>
+      <TableCell>{(current[key] || 0) + toAdd[key]}</TableCell>
+    </TableRow>
+  ));
 
   const getTable = () => (
-    <TableContainer sx={{ bgcolor: "background.paper", border: 1, borderColor: "grey.300", borderRadius: 2 }}>
-      <Table>
+    <TableContainer sx={{ mt: 1, bgcolor: "background.paper", border: 1, borderColor: "grey.300", borderRadius: 2 }}>
+      <Table size="small" sx={{ "& th, & td": { px: "12px !important" } }}>
         <TableHead>
           <TableRow>
             <TableCell>{Locale.label("columns.category", "Category")}</TableCell>

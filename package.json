@@ -25,6 +25,7 @@
   "scripts": {
     "preinstall": "node -e \"if(!(process.env.npm_config_user_agent||'').startsWith('yarn')){console.error('\\n[B1Transfer] This project uses Yarn (Berry). Run \\'yarn install\\' instead of npm/pnpm.\\n');process.exit(1)}\"",
     "start": "vite",
+    "sample": "node tools/generateSample.mjs",
     "rehearse": "node tools/rehearse.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",

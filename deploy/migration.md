@@ -6,16 +6,29 @@ Start with an export from the old system. Keep the original, take a verified bac
 
 | Format | Read | Write |
 | --- | --- | --- |
-| B1 database | Signed-in church with access to required modules | New records, reviewed links and blank-field merges |
-| [B1 Backup](backup-format.md) (`.sqlite`) | One SQLite file made by this tool | People and households, photos, notes about people, groups, service times, attendance, giving, campaigns, pledges, recurring gift records, forms, pickup contacts, custom fields and lists |
+| B1 database | A church on hosted B1 or any [self-hosted server](self-host.md#move-a-church-between-servers) you can sign in to, with access to required modules | New records, reviewed links and blank-field merges |
+| [B1 Backup](backup-format.md) (`.sqlite`) | One SQLite file made by this tool | People and households, photos, group, form and pickup contact pictures, notes about people, groups, service times, attendance, giving, campaigns, pledges, recurring gift records, forms, pickup contacts, custom fields and lists |
 | Older B1 ZIP | Standard CSV files at archive root, supported photos. Still imports | No longer written |
-| Planning Center | People CSV or ZIP, with Person ID and Household ID | People and household columns only |
-| Breeze | ZIP of people, tags and giving spreadsheets | People, available photos, event rows and giving. Event rows do not recreate tags or memberships |
-| Tithe.ly | People or giving CSV, combined workbook, or ZIP of people.csv, giving.csv and optional groups.csv | ZIP with people, giving and group membership CSVs |
-| CCB / Pushpay | People or giving CSV, or ZIP containing people.csv and giving.csv | ZIP with people and giving CSVs |
+| Planning Center | People, households and donations | People, household columns and photos |
+| Breeze | People, tags (as groups), contributions and notes | People, photos, tags with members, and giving |
+| Tithe.ly | People, transactions and groups | People, photos, giving and group membership |
+| CCB / Pushpay | Individuals and Transaction Detail | People, photos and giving |
+| Elvanto, FellowshipOne, Realm, Servant Keeper, ACS, ShelbyNext, Subsplash, TouchPoint | People and giving | Not written |
 | Other people lists | CSV or first worksheet of XLS/XLSX. Google Sheets can export CSV. Choose columns for names, contacts, dates, groups, household names and roles, grade, name tag notes, form answers and custom fields | Choose one of the output formats above |
 
-Vendor exports are projections. Keep the original for omitted fields. Check file headers and whether your destination accepts them before a live cutover. For single-amount formats a split gift produces one row per allocation. A people-only source cannot recreate giving history. Keep IDs as text and use explicit household IDs where available. Avoid grouping by surname alone.
+Vendor exports are projections. Keep the original for omitted fields. Check file headers and whether your destination accepts them before a live cutover. For single-amount formats a split gift produces one row per allocation, with the same payment ID. A people-only source cannot recreate giving history. Keep IDs as text and use explicit household IDs where available. Avoid grouping by surname alone.
+
+### Files from other platforms
+
+Choose all of a platform's files at once, or put them in one ZIP. CSV and Excel both work, and file names do not matter except that a Breeze tags workbook must have "tag" in its name. Columns are matched by header, in any order. Capitals, spaces and underscores make no difference, and title rows above the header are skipped.
+
+- **Families** need a family or household ID. Elvanto has none in some reports, so its **Primary & Spouse Full Names** column is used.
+- **Gifts** need a date and an amount. Rows that share a payment ID, donor and date become one gift split across funds. So does one Breeze cell such as `General (160.00), Missions (40.00)` when its amounts add up to the gift.
+- **Donors** are matched by ID. Without one they are matched by name, then by email when several people share a name. A named donor who is not in the people file is added. Failed, voided and refunded payments are skipped.
+- **Photos** in a ZIP are used when each file is named after the person's ID.
+- Preview lists what was skipped and every column B1 will not save.
+
+The vendors do not publish their export columns. These readers follow vendor help pages and public code that reads real exports. Compare the counts and giving totals in Preview with the old system before transferring.
 
 ## Review, rehearse and verify
 
@@ -32,7 +45,7 @@ A backup holds only what the signed-in person may read. Anything left out is lis
 
 - **Recurring gifts** are kept as records only and are never imported. Saving one in B1 changes the donor's live schedule at the payment provider, and the backup does not hold the card or bank details. Ask donors to set theirs up again, or keep the original church's schedule running.
 - **Notes** are restored under the name of the person doing the import, with the original author and date as the first line. Notes are not added to a person linked to an existing B1 profile.
-- **Photos** of people are inside the file. Group and pickup contact photos stay as links.
+- **Photos** of people are inside the file, and so are the pictures of groups, forms and pickup contacts that the church's server stored. Pictures linked from other websites stay links.
 - Texting, website, plans, messages, logins, roles and payment settings are not included. For disaster recovery of a whole self-hosted server, use the stack's own backup command.
 
 ## Repeat a people import
@@ -48,9 +61,9 @@ node tools/people.mjs csv /private/combined east.csv west.csv
 
 Planning Center uses PCO_ID and PCO_SECRET and reads names, birth date, email and mobile where available. Breeze uses BREEZE_CHURCH (subdomain only) and BREEZE_KEY for the basic people list. Rock uses ROCK_ORIGIN and ROCK_TOKEN. These are read-only adapters tested with simulated responses. Verify against a small authorized export. Provider-specific fields without mappings, family relationships absent from the list and custom data require separate handling.
 
-CSV consolidation recognizes common ID, first and last name, nickname, birthday, phone, email and family headers. Keep the input file order and stable unique IDs unchanged. For ChurchTrac, Elvanto, FellowshipOne, Servant Keeper, Realm, ACS, Shelby, Church Windows or PowerChurch, start with a people CSV and review headers. These use a shared spreadsheet path.
+CSV consolidation recognizes common ID, first and last name, nickname, birthday, phone, email and family headers. Keep the input file order and stable unique IDs unchanged. For ChurchTrac, ACS, Shelby, Church Windows or PowerChurch, start with a people CSV and review headers. These use a shared spreadsheet path.
 
-Each snapshot contains people.csv and an index. When records change, changes.csv contains new and changed people since the last **collection**, regardless of whether it was imported. Never discard an unprocessed delta. Removed records are counted, never deleted. Review the resulting CSV through Planning Center Zip in Transfer. Existing matches are suggestions and require review.
+Each snapshot contains people.csv and an index. When records change, changes.csv contains new and changed people since the last **collection**, regardless of whether it was imported. Never discard an unprocessed delta. Removed records are counted, never deleted. Review the resulting CSV through Planning Center in Transfer. Existing matches are suggestions and require review.
 
 ### Scheduling
 

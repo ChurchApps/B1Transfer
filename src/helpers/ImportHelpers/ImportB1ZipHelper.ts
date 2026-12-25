@@ -221,6 +221,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
       const householdKey = hhKey(key);
       if (!households.find(h => h.importKey === householdKey)) continue;
       householdPickupPeople.push({
+        importKey: "pickup-" + (householdPickupPeople.length + 1),
         householdKey,
         personKey: row.personKey?.toString().trim() || undefined,
         name: row.name,
@@ -481,7 +482,7 @@ const readB1Zip = async (file: File): Promise<ImportDataInterface> => {
         const rawRow = { ...data[i] };
         // The parsed row becomes the person; name and contactInfo are filled in below.
         const p = data[i] as Partial<ImportPersonInterface>;
-        p.name = { first: data[i].firstName ?? "", last: data[i].lastName ?? "", middle: data[i].middleName ?? "", nick: data[i].nickName ?? "", display: data[i].displayName ?? "", title: data[i].prefix ?? "", suffix: data[i].suffix ?? "" };
+        p.name = { first: data[i].firstName ?? "", last: data[i].lastName ?? "", middle: data[i].middleName ?? "", nick: data[i].nickName ?? "", display: data[i].displayName ?? "", prefix: data[i].prefix ?? "", suffix: data[i].suffix ?? "" };
         if (data[i].prefix !== undefined) (p.name as { prefix?: string }).prefix = data[i].prefix;
         p.contactInfo = { address1: data[i].address1 ?? "", address2: data[i].address2 ?? "", city: data[i].city ?? "", state: data[i].state ?? "", zip: data[i].zip ?? "", homePhone: data[i].homePhone ?? "", mobilePhone: data[i].mobilePhone ?? "", workPhone: data[i].workPhone ?? "", email: data[i].email ?? "" };
         if (data[i].householdRole) p.householdRole = data[i].householdRole;

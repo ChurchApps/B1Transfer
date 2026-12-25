@@ -1,5 +1,6 @@
 import { ImportDataInterface, ImportHouseholdInterface } from "../ImportHelper";
 import Papa from "papaparse";
+import { addPhotos } from "../ZipPhotos";
 import { runStep, compressZip } from "./RunStep";
 
 const generatePlanningCenterZip = async (importData: ImportDataInterface, updateProgress: (name: string, status: string) => void) => {
@@ -8,6 +9,7 @@ const generatePlanningCenterZip = async (importData: ImportDataInterface, update
   const runImport = (keyName: string, code: () => void) => runStep(keyName, updateProgress, code);
 
   files.push({ name: "people.csv", contents: await exportPeople(importData, runImport) });
+  await addPhotos(importData.people, files, updateProgress);
 
   await runStep("Compressing", updateProgress, () => compressZip(files, "PlanningCenterExport.zip"));
 };
@@ -21,7 +23,7 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
       const household = tmpHouseholds.find(h => p.householdKey === h.importKey);
       const row = {
         "Person ID": p.importKey ?? "",
-        "Name Prefix": p.name.title ?? "",
+        "Name Prefix": p.name.prefix ?? "",
         "Given Name": p.name.first ?? "",
         "First Name": p.name.first ?? "",
         Nickname: p.name.nick ?? "",
@@ -33,7 +35,7 @@ const exportPeople = async (importData: ImportDataInterface, runImport: (keyName
         Gender: p.gender ?? "",
         Grade: p.grade ?? "",
         School: p.school ?? "",
-        "Medical Notes": "",
+        "Medical Notes": p.nametagNotes ?? "",
         Child: p.child ?? "",
         "Marital Status": p.maritalStatus ?? "",
         Status: p.membershipStatus ?? "",

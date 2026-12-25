@@ -206,10 +206,10 @@ test("a failed database read rejects instead of returning a partial backup", asy
 
 test("a Breeze people-only archive reads a nested spreadsheet without tags or giving", async () => {
   const { DownloadHelper } = await import("../DownloadHelper");
-  const { default: readBreezeZip } = await import("../ImportHelpers/ImportBreezeZipHelper");
+  const { default: readPlatform } = await import("../ImportHelpers/ImportPlatformHelper");
   const zip = new JSZip();
   zip.file("People/People.xlsx", await DownloadHelper.createXlxs([{ "Breeze ID": "a", "Last Name": "Lee" }]));
-  const data = await readBreezeZip(await zip.generateAsync({ type: "uint8array" }) as unknown as File);
+  const data = await readPlatform(await zip.generateAsync({ type: "uint8array" }) as unknown as File, "breezeZip");
   assert.equal(data.people[0].name.last, "Lee");
   assert.equal(data.groups.length, 0);
   assert.equal(data.donations.length, 0);
@@ -233,6 +233,20 @@ test("a failed household, pickup, field or list request never silently empties t
   }
 });
 
+test("a dropped connection is tried again while loading a church", async () => {
+  const { default: getB1Data } = await import("../ImportHelpers/ImportB1DbHelper");
+  const get = ApiHelper.get;
+  let drops = 0;
+  try {
+    ApiHelper.get = (async (path: string) => {
+      if (path === "/people" && !drops++) throw new TypeError("Failed to fetch");
+      return path === "/people" ? [{ id: "p", photo: "https://elsewhere.example/p.png" }] : [];
+    }) as typeof ApiHelper.get;
+    const { people } = await getB1Data();
+    assert.deepEqual(people.map(p => p.photo), ["https://elsewhere.example/p.png"]);
+  } finally { ApiHelper.get = get; }
+});
+
 const splitGift = async () => {
   const zip = new JSZip();
   zip.file("people.csv", "importKey,firstName,lastName\np,Pat,Lee\n");
@@ -248,7 +262,7 @@ test("Breeze, Tithely and CCB giving exports keep every fund allocation without 
   const { default: breeze } = await import("../ExportHelpers/ExportBreezeZipHelper");
   const { default: tithely } = await import("../ExportHelpers/ExportTithelyHelper");
   const { default: ccb } = await import("../ExportHelpers/ExportCCBHelper");
-  const { default: readBreeze } = await import("../ImportHelpers/ImportBreezeZipHelper");
+  const { default: readPlatform } = await import("../ImportHelpers/ImportPlatformHelper");
   const { UploadHelper } = await import("../UploadHelper");
   const data = await splitGift();
   const save = UploadHelper.saveBlob;
@@ -256,8 +270,9 @@ test("Breeze, Tithely and CCB giving exports keep every fund allocation without 
   UploadHelper.saveBlob = blob => { archive = blob; };
   try {
     await breeze(data, () => {});
-    const roundTrip = await readBreeze(await archive.arrayBuffer() as unknown as File);
-    assert.deepEqual(roundTrip.donations.map(d => [d.fund.name, d.amount]), [["General", 25], ["Music", 75]]);
+    const roundTrip = await readPlatform(await archive.arrayBuffer() as unknown as File, "breezeZip");
+    assert.deepEqual(roundTrip.donations.map(d => d.amount), [100]);
+    assert.deepEqual(roundTrip.fundDonations.map(f => [roundTrip.funds.find(x => x.importKey === f.fundKey).name, f.amount]), [["General", 25], ["Music", 75]]);
 
     for (const exportZip of [tithely, ccb]) {
       await exportZip(data, () => {});

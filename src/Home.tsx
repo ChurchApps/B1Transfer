@@ -15,6 +15,7 @@ import { TabDestination } from "./components/TabDestination";
 import { TabRun } from "./components/TabRun";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { undoB1DbImport, UndoEntry } from "./helpers/ExportHelpers/ExportB1DbHelper";
+import type { ConnectedChurch } from "./helpers/Session";
 import { Locale } from "./helpers/Locale";
 
 export interface ExportCategoriesInterface {
@@ -81,7 +82,8 @@ export const Home = () => {
   const [showFinalCount, setShowFinalCount] = useState<boolean>(false);
   const [exportCategories, setExportCategories] = useState<ExportCategoriesInterface>({ ...defaultCategories });
 
-  const isLoadingSourceData = dataImportSource && !importData;
+  const [sourceChurch, setSourceChurch] = useState<ConnectedChurch>();
+  const isLoadingSourceData = dataImportSource && !importData && activeTab !== "step1";
   const steps = getSteps();
   const activeIndex = steps.findIndex(s => s.key === activeTab);
 
@@ -92,6 +94,7 @@ export const Home = () => {
     setActiveTab("step1");
     setImportData(null);
     setDataImportSource(null);
+    setSourceChurch(undefined);
     setDataExportSource(null);
     setIsExporting(false);
     setExportError(null);
@@ -133,7 +136,8 @@ export const Home = () => {
             <CardContent sx={{ p: { xs: 2, sm: 4 }, minHeight: 360 }}>
               <ErrorBoundary>
                 {activeTab === "step1" && (
-                  <TabSource importData={importData} isLoadingSourceData={isLoadingSourceData} setActiveTab={setActiveTab} dataImportSource={dataImportSource} setDataImportSource={setDataImportSource} setImportData={setImportData}
+                  <TabSource importData={importData} isLoadingSourceData={isLoadingSourceData} setActiveTab={setActiveTab} dataImportSource={dataImportSource} setDataImportSource={setDataImportSource} setSourceChurch={setSourceChurch}
+                    setImportData={setImportData}
                     parseError={sourceError} setParseError={setSourceError} />
                 )}
                 {activeTab === "step2" && (
@@ -146,6 +150,7 @@ export const Home = () => {
                     importData={importData}
                     setActiveTab={setActiveTab}
                     dataImportSource={dataImportSource}
+                    sourceChurch={sourceChurch}
                     dataExportSource={dataExportSource}
                     setDataExportSource={setDataExportSource}
                     setIsExporting={setIsExporting}

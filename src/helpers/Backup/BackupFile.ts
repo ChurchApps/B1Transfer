@@ -1,15 +1,15 @@
 import sqlite3InitModule, { type Database, type SAHPoolUtil, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { ALL_TABLES, APPLICATION_ID, Cell, FORMAT_VERSION, META, createTableSql } from "./schema";
+import { ALL_TABLES, APPLICATION_ID, Cell, FORMAT_VERSION, META, createTableSql, tablesIn } from "./schema";
 import { CANNOT_OPEN, DAMAGED, NOT_A_BACKUP, TOO_NEW } from "./messages";
 
 const FILE = "/backup.sqlite";
-export const STORAGE_DIRECTORY = "b1transfer-backup";
+const STORAGE_DIRECTORY = "b1transfer-backup";
 const CHUNK_BYTES = 8 * 1024 * 1024;
 
 export { DAMAGED, NOT_A_BACKUP, TOO_NEW };
 
 // Checks everything the first 100 bytes can tell before any of the file is handed to SQLite.
-export const checkHeader = async (file: Blob) => {
+const checkHeader = async (file: Blob) => {
   const bytes = new Uint8Array(await file.slice(0, 100).arrayBuffer());
   if (bytes.length === 0) throw new Error(DAMAGED);
   if (new TextDecoder().decode(bytes.slice(0, 15)) !== "SQLite format 3") throw new Error(NOT_A_BACKUP);
@@ -27,6 +27,7 @@ export class BackupFile {
   private db?: Database;
   private pool?: SAHPoolUtil;
   private counts: Record<string, number> = {};
+  private version = FORMAT_VERSION;
 
   private constructor(private sqlite3: Sqlite3Static) {}
 
@@ -101,11 +102,12 @@ export class BackupFile {
       this.db = this.pool ? new this.pool.OpfsSAHPoolDb(FILE) : this.openInMemory(new Uint8Array(await file.arrayBuffer()));
       this.db.exec("PRAGMA trusted_schema=OFF; PRAGMA cell_size_check=ON; PRAGMA query_only=ON;");
       const objects = this.db.selectObjects("SELECT type, name, sql FROM sqlite_schema");
-      const missing = ALL_TABLES.some(table => !objects.some(o => o.type === "table" && o.name === table.name && o.sql === createTableSql(table)));
+      this.version = this.db.selectValue("PRAGMA user_version") as number;
+      const missing = tablesIn(this.version).some(table => !objects.some(o => o.type === "table" && o.name === table.name && o.sql === createTableSql(table)));
       if (missing || this.db.selectValue("PRAGMA quick_check(1)") !== "ok") throw new Error(DAMAGED);
       const meta = Object.fromEntries(this.db.selectArrays("SELECT key, value FROM meta") as [string, string][]);
       const counts: Record<string, number> = JSON.parse(meta.counts);
-      for (const { name } of ALL_TABLES) {
+      for (const { name } of tablesIn(this.version)) {
         if (name !== META.name && this.db.selectValue(`SELECT count(*) FROM "${name}"`) !== (counts[name] || 0)) throw new Error(DAMAGED);
       }
       return meta;
@@ -117,7 +119,9 @@ export class BackupFile {
 
   // Rows after a position, and the position to continue from (0 when there are no more).
   read(name: string, after: number, limit: number): { rows: unknown[][], next: number } {
-    const table = ALL_TABLES.find(t => t.name === name);
+    const table = tablesIn(this.version).find(t => t.name === name);
+    // Files from an older version of this app do not have every table.
+    if (!table) return { rows: [], next: 0 };
     const columns = Object.keys(table.columns).map(c => `"${c}"`).join(",");
     const rows = this.db.selectArrays(`SELECT rowid, ${columns} FROM "${table.name}" WHERE rowid > ? ORDER BY rowid LIMIT ?`, [after, limit]) as unknown[][];
     const next = rows.length === limit ? rows[rows.length - 1][0] as number : 0;

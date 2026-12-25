@@ -7,9 +7,10 @@ import {
 import type { SheetRow } from "../UploadHelper";
 import { ContactInfoInterface, NameInterface } from "..";
 import { FieldMapping } from "../../types";
+import { isDayFirst, toDay } from "../Tables";
 import { Locale } from "../Locale";
 
-const getNestedValue = (row: SheetRow, sourceColumn: string): string => row[sourceColumn]?.toString() ?? "";
+const getNestedValue = (row: SheetRow, sourceColumn: string): string => row[sourceColumn]?.toString().trim() ?? "";
 
 // Sets a mapped field such as "email" or "name.first"; paths are at most two levels deep.
 const setNestedField = <T>(obj: T, path: string, value: string) => {
@@ -58,6 +59,11 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
     });
   }
 
+  // A church writes every date the same way, so one day above 12 settles the order for all of them.
+  const isDate = (field: string) => field === "birthDate" || field === "anniversary";
+  const dayFirst = isDayFirst(activeMappings.filter(m => isDate(m.targetField)).flatMap(m => data.map(row => getNestedValue(row, m.sourceColumn))));
+  let badDates = 0;
+
   for (let i = 0; i < data.length; i++) {
     const row = data[i];
     const person: ImportPersonInterface = {
@@ -77,6 +83,10 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
         householdName = value;
       } else if (mapping.targetField === "formAnswer" || mapping.targetField === "personField") {
         // handled below
+      } else if (isDate(mapping.targetField)) {
+        const day = toDay(value, dayFirst);
+        if (day) setNestedField(person, mapping.targetField, day);
+        else if (value) badDates++;
       } else {
         setNestedField(person, mapping.targetField, value);
       }
@@ -89,12 +99,11 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
     }
 
     // A shared surname is not enough to identify a household.
-    const family = householdName.trim();
-    let householdKey = householdMap.get(family);
+    let householdKey = householdMap.get(householdName);
     if (!householdKey) {
       householdKey = (households.length + 1).toString();
-      households.push({ name: family || person.name.last || "Unknown", importKey: householdKey } as ImportHouseholdInterface);
-      if (family) householdMap.set(family, householdKey);
+      households.push({ name: householdName || person.name.last || "Unknown", importKey: householdKey } as ImportHouseholdInterface);
+      if (householdName) householdMap.set(householdName, householdKey);
     }
     person.householdKey = householdKey;
 
@@ -111,7 +120,7 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
     }
 
     for (const m of personFieldMappings) {
-      const value = getNestedValue(row, m.sourceColumn).trim();
+      const value = getNestedValue(row, m.sourceColumn);
       if (value !== "") personFieldValues.push({ personKey: person.importKey, fieldName: m.customFieldName!.trim(), value });
     }
 
@@ -119,7 +128,7 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
     if (formAnswerMappings.length > 0) {
       const rowAnswers: { questionKey: string; value: string }[] = [];
       for (const m of formAnswerMappings) {
-        const value = getNestedValue(row, m.sourceColumn).trim();
+        const value = getNestedValue(row, m.sourceColumn);
         if (value !== "") rowAnswers.push({ questionKey: m.sourceColumn, value });
       }
       if (rowAnswers.length > 0) {
@@ -162,7 +171,8 @@ const readCustomCsv = (data: SheetRow[], mappings: FieldMapping[], formName: str
     questions,
     formSubmissions,
     answers,
-    personFieldValues
+    personFieldValues,
+    notices: badDates ? [Locale.label("notices.badDates", "{count} birthdays or anniversaries are not full dates and were left blank.", { count: badDates })] : []
   } as ImportDataInterface;
 };
 

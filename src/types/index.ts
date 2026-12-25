@@ -9,7 +9,16 @@ export enum DataSourceType {
     PLANNING_CENTER_ZIP = "planingCenterZip",
     CUSTOM_CSV = "customCsv",
     TITHELY_CSV = "tithelyCsv",
-    CCB_CSV = "ccbCsv"
+    CCB_CSV = "ccbCsv",
+    // Read only. These systems have no import file to write.
+    ELVANTO = "elvanto",
+    FELLOWSHIP_ONE = "fellowshipOne",
+    REALM = "realm",
+    SERVANT_KEEPER = "servantKeeper",
+    ACS = "acs",
+    SHELBY_NEXT = "shelbyNext",
+    SUBSPLASH = "subsplash",
+    TOUCHPOINT = "touchPoint"
   }
 
 export interface FieldMapping {
@@ -25,7 +34,7 @@ export const b1PeopleFields = () => [
   { value: "name.middle", label: Locale.label("fields.middle", "Middle Name") },
   { value: "name.nick", label: Locale.label("fields.nick", "Nickname") },
   { value: "name.display", label: Locale.label("fields.display", "Display Name") },
-  { value: "name.title", label: Locale.label("fields.title", "Title/Prefix") },
+  { value: "name.prefix", label: Locale.label("fields.title", "Title/Prefix") },
   { value: "name.suffix", label: Locale.label("fields.suffix", "Suffix") },
   { value: "contactInfo.email", label: Locale.label("fields.email", "Email") },
   { value: "contactInfo.homePhone", label: Locale.label("fields.homePhone", "Home Phone") },

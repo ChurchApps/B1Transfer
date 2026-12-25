@@ -28,8 +28,9 @@ If you would like to contribute in any way, head over to our [Slack Channel](htt
 
 ### 🏗️ Start Coding
 
-For the APIs, you may either set them up on your local machine first, or point to the staging server copies during development. The staging server urls are in the sample dotenv files.
+The app uses the staging APIs unless told otherwise. To use your own, copy `.env.sample` to `.env` and set `REACT_APP_API_BASE`.
 
-1. Copy `dotenv.sample.txt` to `.env` and updated it to point to the appropriate API urls.
-2. Install the dependencies with: `npm install`
-3. run `npm start` to launch the project.
+1. Install the dependencies with `yarn install`.
+2. Run `yarn start` to launch the project.
+
+`yarn test:unit` runs the unit tests and `yarn sample` rebuilds the sample church in `public/`. See the [self-hosting guide](deploy/self-host.md#local-sqlite-browser-tests) for the browser tests.

@@ -19,7 +19,9 @@ This backup contains only what the signed-in person may read, has its own versio
 | Pragma | Value |
 | --- | --- |
 | `application_id` | `0x42315446` ("B1TF") |
-| `user_version` | `1`, the format version |
+| `user_version` | `2`, the format version |
+
+Version 2 added the `images` table. Version 1 files still load.
 
 B1 Transfer refuses a file with a higher version, a different application id, missing pages, failed `quick_check` or row counts that differ from `meta.counts`. SQLite has no checksum for cell contents, so a changed character inside a text value is not detected. Raise the version whenever a table or column changes, and keep reading the older ones.
 
@@ -60,6 +62,7 @@ IDs are text and are only meaningful inside the file. Columns ending in `Id` poi
 | `answers` | `formSubmissionId`, `questionId`, `value` |
 | `lists` | `id`, `name`, `category`, `scope`, `householdInclusion`, `autoRefresh`, `notifyOnChange`, `rules`, `actions`, `conditions` |
 | `photos` | `personId`, `contentType`, `data` |
+| `images` | `recordType`, `recordId`, `contentType`, `data` |
 
 Notes on some tables:
 
@@ -67,7 +70,8 @@ Notes on some tables:
 - `omissions` lists, in words, what the exporter had no permission to read. The import shows it again.
 - `notes.threadId` groups one conversation. An import cannot set the author or date of a note, so B1 Transfer puts them on the first line of the text.
 - `recurringGifts` and `recurringGiftFunds` are a reference copy and are never imported. `id` and `customerId` are the payment provider's own ids. B1 does not store how often a gift repeats; look that up at the provider. Creating one in B1 means changing a live schedule at the provider, so donors must set up their gift again on the new church's giving page.
-- `photos.data` is the image itself. Group and pickup contact photos stay links in `photoUrl`.
+- `photos.data` is a person's photo and `contentType` its real type, such as `image/png` or `image/jpeg`.
+- `images` holds the pictures of groups, pickup contacts and forms that the church's own server stored. `recordType` is `group`, `pickupContact` or `form`, and `recordId` is that record's `id`. An import uploads them to the new church's gallery. `photoUrl` keeps the old address, and is the only copy of a picture linked from another website.
 
 ## Not in the file
 
