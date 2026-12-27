@@ -1,5 +1,5 @@
 import type { ImportDataInterface as Data, ImportPersonInterface as Person } from "./ImportHelper";
-import { giving } from "./Giving";
+import { giftNames, giving } from "./Giving";
 import { reviewLinks } from "./MigrationReview";
 import { DataSourceType as Format } from "../types";
 import { Locale } from "./Locale";
@@ -219,8 +219,9 @@ export function preflight(data: Data) {
   data.personFieldValues?.forEach((v, i) => {
     if (!people.has(v.personKey)) errors.push(Locale.label("issues.fieldValue", "Custom field value {number} needs a person", { number: i + 1 }));
   });
-  data.donations.forEach((d, i) => {
-    if (!batches.has(d.batchKey || d.batchId)) errors.push(Locale.label("issues.giftBatch", "Gift {number} needs a batch", { number: i + 1 }));
+  const nameOf = giftNames(data);
+  data.donations.forEach(d => {
+    if (!batches.has(d.batchKey || d.batchId)) errors.push(Locale.label("issues.giftBatch", "{gift}: the gift needs a batch", { gift: nameOf(d) }));
   });
   data.visits.forEach((v, i) => {
     if (!groups.has(v.groupKey || v.groupId) && !data.services.some(s => s.importKey === (v.serviceKey || v.serviceId))) errors.push(Locale.label("issues.visitService", "Visit {number} needs a service or group", { number: i + 1 }));

@@ -15,6 +15,7 @@ import {
   , ImportCampaignInterface, ImportPledgeInterface, ImportNoteInterface
   , ImportRecurringGiftInterface, ImportRecurringGiftFundInterface
 } from "../ImportHelper";
+import { cleanAmounts } from "../Giving";
 import { Locale } from "../Locale";
 
 // Rows the Api returns for custom person field values, household pickup contacts and saved lists.
@@ -253,6 +254,8 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     for (const row of fundDonations) {
       if (!firstFund.has(row.donationId)) firstFund.set(row.donationId, row.fundId);
     }
+    cleanAmounts(donations);
+    cleanAmounts(fundDonations);
     batches.forEach(b => { b.importKey = b.id; });
     donations.forEach((d) => {
       d.batchKey = d.batchId;
