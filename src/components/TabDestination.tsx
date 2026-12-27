@@ -153,6 +153,7 @@ export const TabDestination = (props: Props) => {
   const filtered = getFilteredData();
   const plan = React.useMemo(() => planFor(filtered, choices, homes, b1Data?.householdPickupPeople), [source, props.exportCategories, props.dataExportSource, choices, homes, b1Data]);
   const issues = React.useMemo(() => db ? [...plan.errors, ...preflight(plan.selected)] : giving(plan.selected).issues, [db, plan]);
+  const giftIssues = React.useMemo(() => props.dataImportSource === DataSourceType.B1_DB && !!giving(plan.selected).issues.length, [props.dataImportSource, plan]);
   const empty = !Object.values(plan.prepared).some(rows => Array.isArray(rows) && rows.length) && !plan.updates.length;
   const handleExport = async (e: string) => {
     if (empty || issues.length || (plan.updates.length && !approved)) return;
@@ -277,6 +278,7 @@ export const TabDestination = (props: Props) => {
         {!!issues.length && <Alert severity="error">{Locale.label("destination.resolve", "Resolve these issues before transferring. Check omitted categories or return to Preview.")}
           <ul>{issues.slice(0, 20).map((message, i) => <li key={i}>{message}</li>)}</ul>
           {issues.length > 20 && Locale.label("destination.moreIssues", "{count} more issues", { count: issues.length - 20 })}
+          {giftIssues && <div>{Locale.label("destination.correctGifts", "Correct these gifts in B1 Admin, then start again from Source.")}</div>}
         </Alert>}
       </>}
 

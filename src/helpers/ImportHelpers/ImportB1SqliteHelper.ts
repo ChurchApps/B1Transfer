@@ -2,6 +2,7 @@ import type { ImportDataInterface } from "../ImportHelper";
 import { withBackup, BackupConnection } from "../Backup";
 import { decodeRow, encodeRow, IMAGES, OMISSIONS, PHOTOS, TABLES } from "../Backup/schema";
 import { hasPhoto, PHOTO_RECORDS, type PhotoRecord } from "../Photos";
+import { cleanAmounts } from "../Giving";
 import { Locale } from "../Locale";
 
 const ROWS_PER_CALL = 2000;
@@ -114,6 +115,8 @@ export const asRestored = (live: ImportDataInterface): ImportDataInterface => {
 
 const settle = (data: ImportDataInterface, people: Map<string, ImportDataInterface["people"][number]>) => {
   data.notices = dropOrphans(data);
+  cleanAmounts(data.donations);
+  cleanAmounts(data.fundDonations);
   data.groupServiceTimes.forEach(t => { t.groupId = t.groupKey; });
   const funds = new Map(data.funds.map(f => [f.importKey, f]));
   const firstFund = new Map<string, string>();

@@ -1,4 +1,6 @@
-import type { ImportDataInterface as Data } from "./ImportHelper";
+// The backup worker loads this file, so it must not pull in apphelper, which needs a page.
+import { DateHelper } from "@churchapps/helpers";
+import { ImportHelper, type ImportDataInterface as Data } from "./ImportHelper";
 import { Locale } from "./Locale";
 
 // Parse decimal strings before conversion to avoid rounding malformed input into a valid gift.
@@ -7,9 +9,22 @@ export function cents(value: unknown): number {
   const accounting = raw.startsWith("(") && raw.endsWith(")");
   const text = accounting ? "-" + raw.slice(1, -1) : raw;
   const parts = /^([+-]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)?)(?:\.(\d{1,2}))?$/.exec(text);
-  if (!parts || (!parts[2] && !parts[3])) return NaN;
+  if (!parts || (!parts[2] && !parts[3])) return typeof value === "number" ? driftedCents(value) : NaN;
   const n = Number(parts[2].replace(/,/g, "")) * 100 + Number((parts[3] || "").padEnd(2, "0"));
   return Number.isSafeInteger(n) ? (parts[1] === "-" ? -n : n) : NaN;
+}
+
+// B1 holds totals added up in floating point: 10.10 + 20.20 was saved as 30.299999999999997. Only that noise is forgiven.
+function driftedCents(value: number) {
+  const n = Math.round(value * 100);
+  return Number.isSafeInteger(n) && Math.abs(value * 100 - n) < 1e-6 ? n : NaN;
+}
+
+export function cleanAmounts(rows: { amount?: number }[]) {
+  for (const row of rows) {
+    const n = cents(row.amount);
+    if (Number.isFinite(n)) row.amount = n / 100;
+  }
 }
 
 export function amountAt(value: unknown, index: number) {
@@ -43,6 +58,40 @@ export function totalName(key: string) {
   return currencyName(key.slice(0, split)) + " · " + name();
 }
 
+// Names a gift by what B1 Admin shows for it, so it can be found and corrected there.
+export function giftNames(data: Data, useIds = false) {
+  const byKey = <T extends { id?: string, importKey?: string }>(rows: T[] = []) => new Map(rows.map(row => [useIds ? row.id : row.importKey || row.id, row]));
+  const load = () => {
+    const firstFund = new Map<string, string>();
+    for (const row of data.fundDonations) {
+      const key = useIds ? row.donationId : row.donationKey || row.donationId;
+      if (!firstFund.has(key)) firstFund.set(key, useIds ? row.fundId : row.fundKey || row.fundId);
+    }
+    return { people: byKey(data.people), batches: byKey(data.batches), funds: byKey(data.funds), firstFund };
+  };
+  let found: ReturnType<typeof load>;
+  return (gift: Data["donations"][number]) => {
+    found ??= load();
+    const donorKey = useIds ? gift.personId : gift.personKey || gift.personId;
+    const name = (found.people.get(donorKey) || gift.person)?.name;
+    const donor = name?.display || [name?.first, name?.last].filter(Boolean).join(" ") || (donorKey ? Locale.label("names.unnamed", "Unnamed person") : Locale.label("totals.anonymous", "Anonymous"));
+    const day = ImportHelper.toDateOnly(gift.donationDate);
+    const date = day ? DateHelper.prettyDate(new Date(day + "T00:00:00")) : String(gift.donationDate || "") || Locale.label("issues.noDate", "an unknown date");
+    const batch = found.batches.get(useIds ? gift.batchId : gift.batchKey || gift.batchId)?.name;
+    const fund = found.funds.get(found.firstFund.get(useIds ? gift.id : gift.importKey || gift.id))?.name;
+    const place = [batch && Locale.label("issues.inBatch", "batch “{batch}”", { batch }), fund].filter(Boolean).join(", ");
+    const amount = String(gift.amount ?? "").trim();
+    return (amount ? Locale.label("issues.gift", "Gift of {amount} on {date} from {donor}", { amount, date, donor }) : Locale.label("issues.giftNoAmount", "Gift on {date} from {donor}", { date, donor })) + (place && ` (${place})`);
+  };
+}
+
+function amountIssue(value: unknown, gift: string) {
+  const text = String(value ?? "").trim();
+  if (!text) return Locale.label("issues.amountBlank", "{gift}: no amount was entered", { gift });
+  if (/^[-+(]*\$?[\d,]*\.\d{3,}\)?$/.test(text)) return Locale.label("issues.amountDecimals", "{gift}: the amount has more than two decimal places", { gift });
+  return Locale.label("issues.amountInvalid", "{gift}: the amount is not a number", { gift });
+}
+
 export function giving(data: Data, useIds = false) {
   const totals = new Map<string, number>();
   const issues: string[] = [];
@@ -58,7 +107,8 @@ export function giving(data: Data, useIds = false) {
     if (!splits.has(key)) splits.set(key, []);
     splits.get(key).push(item);
   }
-  data.donations.forEach((gift, i) => {
+  const nameOf = giftNames(data, useIds);
+  data.donations.forEach(gift => {
     const key = useIds ? gift.id : gift.importKey || gift.id;
     const currency = gift.currency?.toUpperCase() || "Unspecified";
     const amount = cents(gift.amount);
@@ -67,9 +117,8 @@ export function giving(data: Data, useIds = false) {
     const batch = useIds ? gift.batchId : gift.batchKey || gift.batchId;
     const rows = splits.get(key) || [];
     splits.delete(key);
-    const number = i + 1;
-    if (!Number.isSafeInteger(amount)) { issues.push(Locale.label("issues.giftAmount", "Gift {number} has an invalid amount", { number })); return; }
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) issues.push(Locale.label("issues.giftDate", "Gift {number} has an invalid date", { number }));
+    if (!Number.isSafeInteger(amount)) { issues.push(amountIssue(gift.amount, nameOf(gift))); return; }
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) issues.push(Locale.label("issues.giftDate", "{gift}: the date is not valid", { gift: nameOf(gift) }));
     for (const bucket of ["Total", "Year " + date.slice(0, 4), donor ? "Donor " + donor : "Anonymous", "Batch " + (batch || "unassigned"), "Status " + (gift.status || "complete")]) add(currency, bucket, amount);
     if (amount < 0) add(currency, "Negative adjustments", amount);
     if (rows.length > 1) add(currency, "Split gifts", amount);
@@ -78,9 +127,10 @@ export function giving(data: Data, useIds = false) {
     for (const row of rows) {
       const n = cents(row.amount);
       sum += n;
-      add(currency, "Fund " + (useIds ? row.fundId : row.fundKey || row.fundId), n);
+      // An unreadable fund amount is reported once, with its gift, instead of spoiling the fund's total for every later gift.
+      if (Number.isFinite(n)) add(currency, "Fund " + (useIds ? row.fundId : row.fundKey || row.fundId), n);
     }
-    if (rows.length && sum !== amount) issues.push(Locale.label("issues.giftAllocations", "Gift {number} allocations do not equal the gift total", { number }));
+    if (rows.length && sum !== amount) issues.push(Locale.label("issues.giftAllocations", "{gift}: the fund amounts do not add up to the gift total", { gift: nameOf(gift) }));
   });
   if (splits.size) issues.push(Locale.label("issues.missingGifts", "Allocations reference missing gifts"));
   return { issues, totals: Object.fromEntries(totals) };
