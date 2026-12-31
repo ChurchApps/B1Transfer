@@ -356,6 +356,7 @@
     "badDates": "{count} birthdays or anniversaries are not full dates and were left blank.",
     "batch": "Batch {number}",
     "dateOrder": "Dates such as {sample} were read as day, month, year. Check a few in the preview.",
+    "emptyGifts": "Skipped {count} empty gift records with no donor, date, amount, fund or batch",
     "formSubmissions": "Skipped {count} form submissions with a missing form, person or group",
     "fundDonations": "Skipped {count} gift allocations with a missing gift or fund",
     "groupMember": "Skipped groupmembers.csv row {row} with a missing person or group",

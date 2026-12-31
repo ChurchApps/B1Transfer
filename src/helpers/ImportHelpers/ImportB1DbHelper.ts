@@ -15,7 +15,7 @@ import {
   , ImportCampaignInterface, ImportPledgeInterface, ImportNoteInterface
   , ImportRecurringGiftInterface, ImportRecurringGiftFundInterface
 } from "../ImportHelper";
-import { cleanAmounts } from "../Giving";
+import { cleanAmounts, dropEmptyGifts } from "../Giving";
 import { Locale } from "../Locale";
 
 // Rows the Api returns for custom person field values, household pickup contacts and saved lists.
@@ -61,6 +61,7 @@ const viewConfidentialNotes = { api: "MembershipApi", contentType: "People", act
 // written to), a refused read is an error.
 const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> => {
   const omissions: string[] = [];
+  const notices: string[] = [];
   // Several endpoints answer with a shorter list instead of an error, so permissions are checked here.
   const omit = (allowed: boolean, label: string) => {
     if (source && !allowed) omissions.push(label);
@@ -270,6 +271,9 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     funds.forEach((f) => {
       f.importKey = f.id;
     });
+    const giving = { donations, fundDonations };
+    notices.push(...dropEmptyGifts(giving));
+    donations = giving.donations;
   };
 
   const getCampaigns = async () => {
@@ -387,6 +391,7 @@ const getB1Data = async ({ source = false } = {}): Promise<ImportDataInterface> 
     recurringGiftFunds,
     notes,
     omissions,
+    notices,
     storage: { contentRoot: CommonEnvironmentHelper.ContentRoot, churchId: UserHelper.currentUserChurch?.church?.id }
   };
 };

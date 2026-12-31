@@ -2,7 +2,7 @@ import type { ImportDataInterface } from "../ImportHelper";
 import { withBackup, BackupConnection } from "../Backup";
 import { decodeRow, encodeRow, IMAGES, OMISSIONS, PHOTOS, TABLES } from "../Backup/schema";
 import { hasPhoto, PHOTO_RECORDS, type PhotoRecord } from "../Photos";
-import { cleanAmounts } from "../Giving";
+import { cleanAmounts, dropEmptyGifts } from "../Giving";
 import { Locale } from "../Locale";
 
 const ROWS_PER_CALL = 2000;
@@ -20,7 +20,7 @@ const readAll = async (file: BackupConnection, table: string, limit: number, eac
 // A live church keeps rows whose person, group or fund was deleted. They have nothing to attach to in
 // another church, so leave them out here and say so, as the ZIP reader does.
 const dropOrphans = (data: ImportDataInterface) => {
-  const notices: string[] = [];
+  const notices = dropEmptyGifts(data);
   const keys = (rows: { importKey?: string }[] = []) => new Set(rows.map(r => r.importKey));
   const keep = <K extends keyof ImportDataInterface>(name: K, notice: string, test: (row: ImportDataInterface[K] extends (infer R)[] ? R : never) => boolean) => {
     const rows = data[name] as unknown[];
@@ -107,14 +107,14 @@ const readB1Sqlite = (source: Blob): Promise<ImportDataInterface> => withBackup(
 
 // Rows read straight from one B1 server, in the shape a restored backup has, so they can be written to another.
 export const asRestored = (live: ImportDataInterface): ImportDataInterface => {
-  const data = { omissions: live.omissions, storage: live.storage } as ImportDataInterface;
+  const data = { omissions: live.omissions, notices: live.notices, storage: live.storage } as ImportDataInterface;
   for (const table of TABLES) (data as unknown as Record<string, unknown[]>)[table.data] = ((live[table.data] || []) as object[]).map(row => decodeRow(table, encodeRow(table, row)));
   data.people.forEach((p, i) => { if (hasPhoto(live.people[i])) Object.assign(p, { photo: live.people[i].photo, photoUpdated: live.people[i].photoUpdated }); });
   return settle(data, new Map(data.people.map(p => [p.importKey, p])));
 };
 
 const settle = (data: ImportDataInterface, people: Map<string, ImportDataInterface["people"][number]>) => {
-  data.notices = dropOrphans(data);
+  data.notices = [...(data.notices || []), ...dropOrphans(data)];
   cleanAmounts(data.donations);
   cleanAmounts(data.fundDonations);
   data.groupServiceTimes.forEach(t => { t.groupId = t.groupKey; });

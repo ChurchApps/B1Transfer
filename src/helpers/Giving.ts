@@ -85,6 +85,18 @@ export function giftNames(data: Data, useIds = false) {
   };
 }
 
+// B1 can hold gift rows in which nothing was ever entered. No page in B1 Admin shows them, so nobody can correct or
+// delete them, and without an amount they add nothing to any total. Any single detail makes a row a gift to correct.
+export function dropEmptyGifts(data: Pick<Data, "donations" | "fundDonations">) {
+  const allocated = new Set(data.fundDonations.map(row => row.donationKey || row.donationId));
+  const kept = data.donations.filter(gift => allocated.has(gift.importKey || gift.id) || [
+    gift.amount, gift.donationDate, gift.personKey || gift.personId, gift.batchKey || gift.batchId, gift.transactionId, gift.notes, gift.memo, gift.methodDetails
+  ].some(value => String(value ?? "").trim()));
+  const count = data.donations.length - kept.length;
+  data.donations = kept;
+  return count ? [Locale.label("notices.emptyGifts", "Skipped {count} empty gift records with no donor, date, amount, fund or batch", { count })] : [];
+}
+
 function amountIssue(value: unknown, gift: string) {
   const text = String(value ?? "").trim();
   if (!text) return Locale.label("issues.amountBlank", "{gift}: no amount was entered", { gift });

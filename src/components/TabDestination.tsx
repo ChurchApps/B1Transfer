@@ -265,7 +265,7 @@ export const TabDestination = (props: Props) => {
 
       {db && <B1Connect title={Locale.label("destination.whichB1", "Which B1 should receive the data?")} exclude={props.sourceChurch} keepPage />}
 
-      {!!source.notices?.length && <Alert severity="warning">{source === props.importData
+      {!!source.notices?.length && <Alert severity="warning">{source === props.importData && props.dataImportSource !== DataSourceType.B1_DB
         ? Locale.label("destination.skippedRows", "{count} source rows were skipped. Review the exclusions in Preview.", { count: source.notices.length })
         : source.notices.map(notice => <div key={notice}>{notice}</div>)}</Alert>}
       {props.dataExportSource && <>
