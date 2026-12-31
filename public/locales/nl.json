@@ -356,6 +356,7 @@
     "badDates": "{count} verjaardagen of trouwdagen zijn geen volledige datum en zijn leeg gelaten.",
     "batch": "Batch {number}",
     "dateOrder": "Datums zoals {sample} zijn gelezen als dag, maand, jaar. Controleer er een paar in het voorbeeld.",
+    "emptyGifts": "{count} lege giftrecords overgeslagen zonder gever, datum, bedrag, fonds of batch",
     "formSubmissions": "{count} formulierinzendingen overgeslagen waarvan het formulier, de persoon of de groep ontbreekt",
     "fundDonations": "{count} giftverdelingen overgeslagen waarvan de gift of het fonds ontbreekt",
     "groupMember": "Rij {row} van groupmembers.csv overgeslagen: persoon of groep ontbreekt",
